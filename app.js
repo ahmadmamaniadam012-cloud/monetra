@@ -102,6 +102,7 @@ if(configured){
       sub('chats',query(collection(db,'chats'),where('participants','array-contains',u.uid)),function(s){S.chats=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.chats.sort(function(a,b){return ms(b.updatedAt)-ms(a.updatedAt)});if(S.view==='inbox')render();paintNav();if(S.view==='service')renderRform()});
       sub('favs',doc(db,'users',u.uid),function(s){S.favs=(s.exists()&&s.data().favs)||[];refreshHearts()});
     }
+    if(u&&S.view==='auth'){S.view='home';S.anim=true}
     render();
   });
 }
@@ -541,6 +542,15 @@ function resize(file){return new Promise(function(res,rej){var r=new FileReader(
 
 /* ---------- custom picker sheet (replaces the plain white native dropdown) ---------- */
 function closeSheet(){var s=document.getElementById('sheet');if(s)s.remove()}
+function confirmSheet(title,msg,label,fn){
+  closeSheet();var ov=document.createElement('div');ov.id='sheet';
+  ov.innerHTML='<div class="sh-bg"></div><div class="sh"><div class="sh-grab"></div><div class="sh-t">'+esc(title)+'</div><p class="note" style="margin:0 8px 8px">'+esc(msg)+'</p><button class="btn danger" type="button" id="cfGo">'+esc(label)+'</button><button class="btn ghost" type="button" id="cfNo">Cancel</button></div>';
+  ov.addEventListener('click',function(e){
+    if(e.target.classList.contains('sh-bg')||e.target.closest('#cfNo')){closeSheet();return}
+    if(e.target.closest('#cfGo')){closeSheet();fn()}
+  });
+  document.body.appendChild(ov);
+}
 function openSheet(sel){
   closeSheet();
   var lb=sel.closest('label'),title=sel.getAttribute('aria-label')||(lb&&lb.firstChild&&lb.firstChild.textContent.trim())||'Choose';
@@ -623,7 +633,7 @@ app.addEventListener('click',async function(e){
       if(d.rp==='remove'){await updateDoc(doc(db,'services',d.id),{status:'removed'});await updateDoc(doc(db,'reports',d.rid),{status:'closed'})}
       if(d.rp==='close'){await updateDoc(doc(db,'reports',d.rid),{status:'closed'})}
     }catch(y){toast('Could not update the report.')}return}
-  if(id==='out'){try{await signOut(auth)}catch(x){}S.view='home';go('home');return}
+  if(id==='out'){confirmSheet('Sign out?','You will need your email and password to sign in again.','Sign out',async function(){try{await signOut(auth)}catch(x){}go('home');toast('You are signed out.')});return}
   if(id==='toSignUp'){S.tab='up';go('auth');return}
   if(id==='toSignIn'){S.tab='in';return}
   if(id==='share'){shareApp();return}
@@ -650,7 +660,7 @@ app.addEventListener('click',async function(e){
     try{
       if(S.tab==='up'){var nm=(document.getElementById('a_name').value||'').trim();if(!nm){setErr('Enter your name.');t.disabled=false;return}var cr=await createUserWithEmailAndPassword(auth,em,pw);try{await updateProfile(cr.user,{displayName:nm})}catch(z){}}
       else await signInWithEmailAndPassword(auth,em,pw);
-      S.view='home';S.anim=true;
+      go('home');
     }catch(x){setErr(authErr(x));t.disabled=false}
     return}
   if(id==='joinGo'){
