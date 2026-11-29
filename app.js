@@ -1,4 +1,3 @@
-
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile,sendPasswordResetEmail,reauthenticateWithCredential,EmailAuthProvider,updatePassword} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,collectionGroup,doc,setDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,addDoc,orderBy,increment,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -36,6 +35,9 @@ var IC={
  out:'<path d="M9 4H5v16h4"/><path d="M16 8l4 4-4 4M20 12H9"/>',
  find:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
  star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'
+,
+ jobs:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+ bag:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'
 };
 function svg(p,s){return '<svg viewBox="0 0 24 24" width="'+(s||22)+'" height="'+(s||22)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>'}
 function ci(c,s){var i=CATS.indexOf(c);return svg(CI[i<0?7:i],s||20)}
@@ -44,7 +46,7 @@ var TICK='<svg viewBox="0 0 24 24" width="15" height="15" aria-label="Verified" 
 
 var app=document.getElementById('app');
 var configured=CONFIG&&CONFIG.firebase&&CONFIG.firebase.apiKey&&CONFIG.firebase.apiKey.indexOf('PASTE')<0;
-var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
+var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],ordB:[],ordS:[],ordA:[],reqs:[],otab:'buy',pk:0,confirm:'',settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
 var ST={};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function naira(n){return '₦'+Number(n).toLocaleString('en-NG')}
@@ -58,6 +60,13 @@ function setErr(m){S.err=m;var e=document.getElementById('err');if(e){e.style.co
 function myService(){if(!S.user)return null;return isAdmin()?(S.all.find(function(x){return x.id===S.user.uid})||null):S.mine}
 function findSvc(id){return S.approved.find(function(x){return x.id===id})||S.all.find(function(x){return x.id===id})||(S.mine&&S.mine.id===id?S.mine:null)}
 function computeStats(){ST={};S.reviews.forEach(function(r){var s=ST[r.serviceId]||(ST[r.serviceId]={sum:0,n:0});s.sum+=Number(r.rating)||0;s.n++})}
+var OST={requested:'Waiting for provider',accepted:'In progress',delivered:'Delivered',completed:'Completed',cancelled:'Cancelled',declined:'Declined'};
+function pkgs(l){var a=(l.packages||[]).filter(function(p){return p&&p.price>0});if(!a.length&&l.price>0)a=[{name:'Service',price:l.price,days:0,desc:''}];return a}
+function allOrders(){var m={};S.ordB.concat(S.ordS,S.ordA).forEach(function(o){m[o.id]=o});return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return ms(b.updatedAt||b.createdAt)-ms(a.updatedAt||a.createdAt)})}
+function needCount(){if(!S.user)return 0;var me=S.user.uid;return allOrders().filter(function(o){return (o.providerUid===me&&o.status==='requested')||(o.buyerUid===me&&o.status==='delivered')}).length}
+function ago(t){var s=Math.max(0,(Date.now()-ms(t))/1000);if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return Math.floor(s/86400)+' d ago'}
+function paintNav(){var n=document.querySelector('.navbar');if(n)n.outerHTML=navbar()}
+function ordChanged(){paintNav();if(S.view==='orders')render();else if(S.view==='admin')renderAdminLists()}
 function rstat(id){var s=ST[id];return s?{avg:s.sum/s.n,n:s.n}:{avg:0,n:0}}
 function ratingHtml(r){return r.n?'<span class="stars">★ '+r.avg.toFixed(1)+'</span> <span class="cnt">('+r.n+')</span>':'<span class="cnt">New</span>'}
 
@@ -68,6 +77,7 @@ function refresh(){
   if(S.view==='home')renderGrid();
   else if(S.view==='saved')renderSaved();
   else if(S.view==='service')renderRevs();
+  else if(S.view==='requests')render();
   else if(S.view==='admin')renderAdminLists();
 }
 if(configured){
@@ -76,16 +86,20 @@ if(configured){
   onSnapshot(collection(db,'ads'),function(s){S.ads=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.ads.sort(function(a,b){return ms(a.createdAt)-ms(b.createdAt)});if(S.view==='home')renderAd();if(S.view==='admin')renderAdminLists()},function(){});
   onSnapshot(doc(db,'settings','main'),function(s){if(s.exists()){S.settings=Object.assign(S.settings,s.data());if(S.view==='home')renderAd()}},function(){});
   onSnapshot(collectionGroup(db,'reviews'),function(s){S.reviews=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});computeStats();refresh()},function(){});
+  onSnapshot(query(collection(db,'requests'),where('status','==','open')),function(s){S.reqs=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});if(S.view==='requests')render()},function(){});
   onAuthStateChanged(auth,function(u){
-    S.authReady=true;S.user=u;clearSubs();S.chats=[];S.all=[];S.mine=null;S.favs=[];S.reports=[];
+    S.authReady=true;S.user=u;clearSubs();S.chats=[];S.all=[];S.mine=null;S.favs=[];S.reports=[];S.ordB=[];S.ordS=[];S.ordA=[];
     if(u&&isAdmin()){
       sub('all',collection(db,'services'),function(s){S.all=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});refresh()});
       sub('reports',collection(db,'reports'),function(s){S.reports=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.reports.sort(function(a,b){return ms(b.at)-ms(a.at)});if(S.view==='admin')renderAdminLists()});
+      sub('ordA',collection(db,'orders'),function(s){S.ordA=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});ordChanged()});
     }else if(u){
       sub('mine',doc(db,'services',u.uid),function(s){S.mine=s.exists()?Object.assign({id:s.id},s.data()):null;if(S.view==='join'||S.view==='account')render()});
     }
     if(u){
-      sub('chats',query(collection(db,'chats'),where('participants','array-contains',u.uid)),function(s){S.chats=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.chats.sort(function(a,b){return ms(b.updatedAt)-ms(a.updatedAt)});if(S.view==='inbox')render();var bt=document.querySelector('.nav[data-go="inbox"] .nl');if(bt){var n=unreadCount();bt.textContent='Chats'+(n?' '+n:'')}if(S.view==='service')renderRform()});
+      sub('ordB',query(collection(db,'orders'),where('buyerUid','==',u.uid)),function(s){S.ordB=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});ordChanged()});
+      sub('ordS',query(collection(db,'orders'),where('providerUid','==',u.uid)),function(s){S.ordS=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});ordChanged()});
+      sub('chats',query(collection(db,'chats'),where('participants','array-contains',u.uid)),function(s){S.chats=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.chats.sort(function(a,b){return ms(b.updatedAt)-ms(a.updatedAt)});if(S.view==='inbox')render();paintNav();if(S.view==='service')renderRform()});
       sub('favs',doc(db,'users',u.uid),function(s){S.favs=(s.exists()&&s.data().favs)||[];refreshHearts()});
     }
     render();
@@ -105,17 +119,19 @@ function navbar(){
   var v=S.view,n=unreadCount(),items=[];
   function b(attr,k,label,on){return '<button class="nav'+(on?' on':'')+'" type="button" '+attr+'>'+svg(IC[k],22)+'<span class="nl">'+label+'</span></button>'}
   items.push(b('data-go="home"','home','Home',v==='home'||v==='service'));
-  items.push(b('data-go="saved"','saved','Saved',v==='saved'));
+  items.push(b('data-go="requests"','jobs','Jobs',v==='requests'||v==='newreq'));
+  var oc=needCount();
+  items.push(b('data-go="orders"','bag','Orders'+(oc?' '+oc:''),v==='orders'));
   items.push(b('data-go="inbox"','chat','Chats'+(n?' '+n:''),v==='inbox'||v==='chat'));
   if(isAdmin())items.push(b('data-go="admin"','admin','Admin',v==='admin'));
-  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'));
+  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'||v==='saved'));
   return '<nav class="navbar" aria-label="Main">'+items.join('')+'</nav>';
 }
 
 /* ---------- render ---------- */
 function render(){
   if(!configured){app.innerHTML='<div class="wrap"><div class="panel"><h2>Almost ready</h2><p>This app needs its database connected. Open <b>config.js</b> on GitHub and paste your Firebase details.</p></div></div>';return}
-  if((S.view==='join'||S.view==='inbox'||S.view==='chat'||S.view==='saved'||S.view==='pass')&&!S.user)S.view='auth';
+  if((S.view==='join'||S.view==='inbox'||S.view==='chat'||S.view==='saved'||S.view==='pass'||S.view==='orders'||S.view==='newreq')&&!S.user)S.view='auth';
   if(S.view==='admin'&&!isAdmin())S.view='home';
   if(S.view==='service'&&!S.svcId)S.view='home';
   var v=S.view,h='<div class="wrap'+(S.anim?' enter':'')+'">';S.anim=false;
@@ -129,11 +145,14 @@ function render(){
   else if(v==='account')h+=accountView();
   else if(v==='about')h+=aboutView();
   else if(v==='pass')h+=passView();
+  else if(v==='orders')h+=ordersView();
+  else if(v==='requests')h+=requestsView();
+  else if(v==='newreq')h+=newReqView();
   else if(v==='admin')h+=adminView();
   else h+=homeView();
   app.innerHTML=h+'</div>'+navbar();
   if(v==='home'){renderChips();renderGrid();renderAd()}
-  if(v==='service'){renderRevs();renderRform()}
+  if(v==='service'){renderRevs();renderRform();renderPkg()}
   if(v==='saved')renderSaved();
   if(v==='chat')renderMsgs();
   if(v==='admin')renderAdminLists();
@@ -206,7 +225,7 @@ function renderGrid(){
 }
 
 /* ---------- saved ---------- */
-function savedView(){return '<h2 class="ptitle">Saved</h2><div class="grid" id="sgrid"></div>'}
+function savedView(){return '<div class="back"><button class="btn ghost small" data-go="account" type="button">'+svg(IC.back,16)+'Account</button></div><h2 class="ptitle">Saved</h2><div class="grid" id="sgrid"></div>'}
 function renderSaved(){
   var g=document.getElementById('sgrid');if(!g)return;
   var list=S.approved.filter(function(x){return S.favs.indexOf(x.id)>-1});
@@ -227,7 +246,7 @@ async function toggleFav(id){
 }
 
 /* ---------- service details ---------- */
-function openService(id){S.svcId=id;S.prev=(S.view==='saved'?'saved':'home');S.rate=0;go('service')}
+function openService(id){S.svcId=id;S.pk=0;S.prev=(S.view==='saved'?'saved':'home');S.rate=0;go('service')}
 function serviceView(){
   var l=findSvc(S.svcId);
   if(!l)return backBtn()+'<div class="empty">This service is not available any more.</div>';
@@ -237,12 +256,38 @@ function serviceView(){
    '<h1 class="dtitle">'+esc(l.title)+'</h1><div class="price lg">'+(l.price?'From '+naira(l.price):'Ask price')+'</div>'+
    '<div class="prov"><span class="avatar">'+esc(initials(l.name))+'</span><div><b>'+esc(l.name)+'</b>'+(l.verified?' <span class="vf">'+TICK+'</span>':'')+'<br><small class="cnt">'+esc(l.area)+'</small></div></div>'+
    '<div class="tags"><span class="pill">'+esc(l.cat)+'</span>'+(l.verified?'<span class="pill ok">Verified</span>':'')+(l.featured?'<span class="pill">Featured</span>':'')+'</div>'+
-   (l.desc?'<p class="ddesc">'+esc(l.desc)+'</p>':'')+
-   '<div class="actions">'+(mine?'<span class="btn wa" aria-disabled="true">This is your service</span>':'<button class="btn wa" type="button" data-chat="'+esc(l.id)+'" data-title="'+esc(l.title)+'" data-pname="'+esc(l.name)+'">Chat now</button>')+
+   '<div id="pkg"></div>'+(l.desc?'<p class="ddesc">'+esc(l.desc)+'</p>':'')+
+   '<div class="actions">'+(mine?'<span class="btn wa" aria-disabled="true">This is your service</span>':(pkgs(l).length?'<button class="btn full" type="button" id="orderBtn">Order now</button>':'')+'<button class="btn wa" type="button" data-chat="'+esc(l.id)+'" data-title="'+esc(l.title)+'" data-pname="'+esc(l.name)+'">Chat now</button>')+
    '<button class="btn ghost" type="button" id="dfavBtn" data-fav="'+esc(l.id)+'"><span id="dfav">'+heartSvg(fav)+(fav?'Saved':'Save')+'</span></button>'+
    '<button class="btn ghost" type="button" id="share">Share</button></div>'+
    '<div class="sec"><h2>Reviews</h2><div id="rsum"></div><div id="revs"></div><div id="rform"></div></div>'+
    '<div class="sec"><button class="btn ghost small" type="button" id="rpToggle">Report this service</button><div id="rpt"></div></div>';
+}
+function renderPkg(){
+  var l=findSvc(S.svcId),el=document.getElementById('pkg');if(!l||!el)return;
+  var ps=pkgs(l);if(!ps.length){el.innerHTML='';return}
+  if(S.pk>=ps.length)S.pk=0;var p=ps[S.pk];
+  el.innerHTML='<div class="pk"><div class="pktabs">'+ps.map(function(x,i){return '<button type="button" class="pkt'+(i===S.pk?' on':'')+'" data-pk="'+i+'">'+esc(x.name)+'</button>'}).join('')+'</div><div class="pkbody"><div class="pkp">'+naira(p.price)+'</div>'+(p.days?'<div class="cnt">Delivery: '+p.days+(p.days==1?' day':' days')+'</div>':'')+(p.desc?'<p>'+esc(p.desc)+'</p>':'')+'</div></div>';
+}
+function openOrder(){
+  var l=findSvc(S.svcId);if(!l)return;
+  if(!S.user){S.tab='in';go('auth');return}
+  if(S.user.uid===l.id){toast('This is your own service.');return}
+  var ps=pkgs(l),p=ps[Math.min(S.pk,ps.length-1)];if(!p)return;
+  closeSheet();var ov=document.createElement('div');ov.id='sheet';
+  ov.innerHTML='<div class="sh-bg"></div><div class="sh"><div class="sh-grab"></div><div class="sh-t">Order: '+esc(l.title)+'</div><div class="ordsum"><b>'+esc(p.name)+'</b> \u00B7 '+naira(p.price)+(p.days?' \u00B7 '+p.days+(p.days==1?' day':' days'):'')+'</div><textarea id="o_note" rows="3" maxlength="300" placeholder="Tell the provider what you need"></textarea><div class="note">You pay the provider directly when the work is done. Payment inside the app is coming soon.</div><div class="err" id="oerr" role="alert"></div><button class="btn" type="button" id="oGo">Send order</button></div>';
+  ov.addEventListener('click',async function(e){
+    if(e.target.classList.contains('sh-bg')){closeSheet();return}
+    var go2=e.target.closest('#oGo');if(!go2)return;
+    go2.disabled=true;
+    var buyerName=S.user.displayName||'Customer';
+    try{
+      try{await setDoc(doc(db,'chats',l.id+'_'+S.user.uid),{providerUid:l.id,buyerUid:S.user.uid,participants:[l.id,S.user.uid],providerName:l.name,buyerName:buyerName,serviceTitle:l.title},{merge:true})}catch(x){}
+      await addDoc(collection(db,'orders'),{serviceId:l.id,providerUid:l.id,buyerUid:S.user.uid,participants:[l.id,S.user.uid],providerName:l.name,buyerName:buyerName,serviceTitle:l.title,pkgName:p.name,price:p.price,days:p.days||0,note:(document.getElementById('o_note').value||'').trim().slice(0,300),status:'requested',commissionPct:Number(S.settings.commission)||7,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      closeSheet();S.otab='buy';toast('Order sent. The provider will reply.');go('orders');
+    }catch(x){var er=document.getElementById('oerr');if(er)er.textContent='Could not send the order. Check your connection and try again.';go2.disabled=false}
+  });
+  document.body.appendChild(ov);
 }
 function renderRevs(){
   var l=findSvc(S.svcId);if(!l)return;
@@ -347,6 +392,13 @@ async function changePass(btn){
 }
 
 /* ---------- offer / edit service ---------- */
+function pkgForm(d){
+  var ps=d.packages||[],names=['Basic','Standard','Premium'];
+  return '<div class="full"><b>Packages</b><div class="note">Like Fiverr, customers pick a package. Basic is the main one. Standard and Premium are optional.</div></div>'+names.map(function(n,i){
+    var p=ps.find(function(x){return x.name===n})||(i===0&&!ps.length&&d.price?{price:d.price}:{});
+    return '<div class="full pkf"><b>'+n+'</b><div class="row2"><label>Price (\u20A6)<input id="pk'+i+'_p" inputmode="numeric" value="'+esc(p.price||'')+'"></label><label>Days to finish<input id="pk'+i+'_d" inputmode="numeric" value="'+esc(p.days||'')+'"></label></div><label>What is included<input id="pk'+i+'_t" maxlength="80" value="'+esc(p.desc||'')+'"></label></div>';
+  }).join('');
+}
 function joinView(){
   var d=myService()||{},st=d.status,c=S.settings.commission;
   var opts=CATS.map(function(x){return '<option'+(x===d.cat?' selected':'')+'>'+esc(x)+'</option>'}).join('');
@@ -355,11 +407,11 @@ function joinView(){
   return backBtn()+'<div class="panel"><h2>'+(d.id?'Your service':'Offer your service')+'</h2>'+
    (st?'<p>Status: <span class="pill '+(st==='approved'?'ok':st==='removed'?'bad':'')+'">'+(st==='approved'?'Live':st==='pending'?'Waiting for approval':'Removed')+'</span></p>':'<p class="note">It is free. We check every service before it goes live, then customers can find you and chat with you here.</p>')+
    '<div class="form"><label class="full">What do you do? (example: Phone screen repair)<input id="j_title" maxlength="80" value="'+esc(d.title)+'"></label>'+
-   '<label>Your name<input id="j_name" maxlength="40" value="'+esc(d.name||(S.user&&S.user.displayName)||'')+'"></label><label>Starting price (₦)<input id="j_price" inputmode="numeric" value="'+esc(d.price||'')+'"></label>'+
+   '<label>Your name<input id="j_name" maxlength="40" value="'+esc(d.name||(S.user&&S.user.displayName)||'')+'"></label>'+
    '<label>Category<select id="j_cat">'+opts+'</select></label><label>Area<input id="j_area" list="areas" maxlength="40" value="'+esc(d.area)+'"></label><datalist id="areas">'+dl+'</datalist>'+
    '<label class="full">About your service<textarea id="j_desc" rows="3" maxlength="200">'+esc(d.desc)+'</textarea></label>'+
-   '<label class="full">Photo<input id="j_photo" type="file" accept="image/*"></label><div class="full photoprev" id="j_prev">'+prev+'</div>'+
-   '<div class="full agree"><label class="check" style="flex-direction:row;gap:8px;color:var(--ink);font-size:.9rem"><input id="j_agree" type="checkbox" style="width:auto"'+(d.agreed?' checked':'')+'> <span>I agree that Monetra takes <b>'+esc(c)+'%</b> of the payment for jobs paid through the app. It is free to join.</span></label></div>'+
+   pkgForm(d)+'<label class="full">Photo<input id="j_photo" type="file" accept="image/*"></label><div class="full photoprev" id="j_prev">'+prev+'</div>'+
+   '<div class="full agree"><label class="check" style="flex-direction:row;gap:8px;color:var(--ink);font-size:.9rem"><input id="j_agree" type="checkbox" style="width:auto"'+(d.agreed?' checked':'')+'> <span>I agree that Monetra takes <b>'+esc(c)+'%</b> of the value of jobs completed through Monetra orders. It is free to join.</span></label></div>'+
    '<div class="full err" id="err" role="alert">'+esc(S.err)+'</div><div class="full"><button class="btn" id="joinGo" type="button">'+(d.id?'Save changes':'Send for approval')+'</button>'+(d.id?' <button class="btn danger" id="delMine" type="button">Delete my service</button>':'')+'</div></div></div>';
 }
 
@@ -405,6 +457,47 @@ async function sendMsg(){
   }catch(e){inp.value=txt;toast('Message not sent. Check your connection.')}
 }
 
+/* ---------- orders ---------- */
+function orderCard(o,sell){
+  var other=sell?o.buyerName:o.providerName,acts='';
+  var b=function(a,l,cls){return '<button class="btn '+(cls||'')+' small" type="button" data-oact="'+a+'" data-oid="'+esc(o.id)+'">'+l+'</button>'};
+  if(sell){if(o.status==='requested')acts=b('accepted','Accept')+b('declined','Decline','danger');else if(o.status==='accepted')acts=b('delivered','Mark delivered')}
+  else{if(o.status==='requested'||o.status==='accepted')acts=b('cancelled','Cancel','ghost');else if(o.status==='delivered')acts=b('completed',S.confirm===o.id?'Tap again to confirm':'Confirm and complete');else if(o.status==='completed')acts='<button class="btn ghost small" type="button" data-svc="'+esc(o.serviceId)+'">Leave a review</button>'}
+  var cls=o.status==='completed'?'ok':(o.status==='cancelled'||o.status==='declined')?'bad':'';
+  return '<div class="oc"><div class="och"><b>'+esc(o.serviceTitle)+'</b><span class="pill '+cls+'">'+OST[o.status]+'</span></div><div class="meta">'+esc(o.pkgName)+' \u00B7 '+naira(o.price)+(o.days?' \u00B7 '+o.days+(o.days==1?' day':' days'):'')+'</div><div class="meta">'+(sell?'Customer: ':'Provider: ')+esc(other||'')+' \u00B7 '+ago(o.createdAt)+'</div>'+(o.note?'<p class="ddesc">'+esc(o.note)+'</p>':'')+'<div class="acts">'+acts+'<button class="btn ghost small" type="button" data-open="'+esc(o.providerUid+'_'+o.buyerUid)+'">Chat</button></div></div>';
+}
+function ordersView(){
+  var me=S.user.uid,all=allOrders(),buy=all.filter(function(o){return o.buyerUid===me}),sell=all.filter(function(o){return o.providerUid===me});
+  var sl=S.otab==='sell',list=sl?sell:buy,stats='';
+  if(sl){
+    var done=sell.filter(function(o){return o.status==='completed'}),tot=done.reduce(function(a,o){return a+(Number(o.price)||0)},0),fee=done.reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
+    stats='<div class="stats"><div><b>'+done.length+'</b><small>Jobs done</small></div><div><b>'+naira(tot)+'</b><small>Earned</small></div><div><b>'+naira(fee)+'</b><small>Monetra share</small></div></div><div class="note">Monetra share is the percentage you agreed to on completed jobs. Contact us to pay it.</div>';
+  }
+  var empty=sl?(myService()?'No orders yet. Share your service to get customers.':'Offer your service to receive orders. It is free.'):'No orders yet. Open a service and tap Order now.';
+  return '<h2 class="ptitle">Orders</h2><div class="tabs"><button class="chip" data-otab="buy" aria-pressed="'+!sl+'" type="button">Buying ('+buy.length+')</button><button class="chip" data-otab="sell" aria-pressed="'+sl+'" type="button">Selling ('+sell.length+')</button></div>'+stats+(list.map(function(o){return orderCard(o,sl)}).join('')||'<div class="empty">'+empty+'</div>');
+}
+/* ---------- jobs board ---------- */
+function reqCard(r){
+  var mine=S.user&&S.user.uid===r.buyerUid;
+  return '<div class="oc"><div class="och"><b>'+esc(r.title)+'</b>'+(r.budget?'<span class="price">'+naira(r.budget)+'</span>':'')+'</div><div class="meta">'+esc(r.cat||'')+' \u00B7 '+esc(r.area||'Jalingo')+' \u00B7 '+esc(r.buyerName||'Customer')+' \u00B7 '+ago(r.createdAt)+'</div>'+(r.desc?'<p class="ddesc">'+esc(r.desc)+'</p>':'')+'<div class="acts">'+(mine?'<button class="btn ghost small" type="button" data-rq="close" data-rid="'+esc(r.id)+'">Close request</button>':'<button class="btn small" type="button" data-rq="offer" data-rid="'+esc(r.id)+'">I can do this</button>')+(isAdmin()&&!mine?'<button class="btn danger small" type="button" data-rq="del" data-rid="'+esc(r.id)+'">Remove</button>':'')+'</div></div>';
+}
+function requestsView(){
+  var list=S.reqs.slice().sort(function(a,b){return ms(b.createdAt)-ms(a.createdAt)});
+  return '<h2 class="ptitle">Jobs board</h2><p class="note">People in Jalingo post what they need. Providers reply with an offer.</p><div class="actions"><button class="btn pop" type="button" data-go="newreq">Post a request</button></div>'+(list.map(reqCard).join('')||'<div class="empty">No requests yet. Post what you need and providers will reply.</div>');
+}
+function newReqView(){
+  var opts=CATS.map(function(x){return '<option>'+esc(x)+'</option>'}).join('');
+  return '<div class="back"><button class="btn ghost small" data-go="requests" type="button">'+svg(IC.back,16)+'Jobs</button></div><div class="panel"><h2>Post a request</h2><p class="note">Say what you need. Providers will chat with you with their offers.</p><div class="form"><label class="full">What do you need?<input id="r_title" maxlength="100" placeholder="Example: Need a tailor for 2 agbada"></label><label>Category<select id="r_cat">'+opts+'</select></label><label>Budget (\u20A6)<input id="r_bud" inputmode="numeric"></label><label class="full">Area<input id="r_area" maxlength="40" placeholder="Example: Barade"></label><label class="full">Details<textarea id="r_desc" rows="3" maxlength="300"></textarea></label><div class="full err" id="err" role="alert"></div><div class="full"><button class="btn" id="reqGo" type="button">Post request</button></div></div></div>';
+}
+async function offerRequest(r){
+  if(!S.user){S.tab='in';go('auth');return}
+  var me=myService();if(!me||me.status!=='approved'){toast('Offer your service first. It is free.');go('join');return}
+  if(r.buyerUid===S.user.uid)return;
+  var id=S.user.uid+'_'+r.buyerUid,meta={providerUid:S.user.uid,buyerUid:r.buyerUid,participants:[S.user.uid,r.buyerUid],providerName:me.name,buyerName:r.buyerName||'Customer',serviceTitle:'Request: '+r.title};
+  try{await setDoc(doc(db,'chats',id),meta,{merge:true})}catch(e){toast('Could not open the chat. Try again.');return}
+  S.chatMeta=Object.assign({id:id},meta);showChat(id);
+}
+
 /* ---------- terms ---------- */
 function aboutView(){
   var c=S.settings.commission;
@@ -412,7 +505,7 @@ function aboutView(){
    '<h3>What Monetra is</h3><p>Monetra helps people in Jalingo find service providers and chat with them. Monetra does not do the work and is not a party to the deals you make. Meet in a public place and check the work before you pay.</p>'+
    '<h3>What we keep</h3><p>Your name and email, the service you list (name, price, area, description, photo), your reviews, saved services and chats. A live service and its reviews are public. Chats are meant to be private between the two people in them. The app owner can technically access stored data and will only look at it to deal with a report or abuse.</p>'+
    '<h3>Rules</h3><p>No scams, fake services, illegal goods or harassment. We can remove a service or an account that breaks these rules.</p>'+
-   '<h3>Fees</h3><p>It is free to join and to use. When payments through the app start, Monetra takes '+esc(c)+'% of paid jobs. Providers agree to this before listing.</p>'+
+   '<h3>Fees</h3><p>It is free to join and to use. Monetra takes '+esc(c)+'% of the value of jobs completed through Monetra orders. Providers agree to this before listing, and it is shown in their Selling tab.</p>'+
    '<h3>Your data</h3><p>To delete your account or your data, contact us from the Account screen.</p></div>';
 }
 
@@ -420,6 +513,7 @@ function aboutView(){
 function adminView(){
   var s=S.settings;
   return '<h2 class="ptitle">Admin</h2>'+
+   '<div class="panel"><h2>Orders</h2><div class="note" id="adm_ord"></div></div>'+
    '<div class="panel"><h2>Reports</h2><div class="rows" id="adm_rep"></div></div>'+
    '<div class="panel"><h2>Waiting for approval</h2><div class="rows" id="adm_p"></div></div>'+
    '<div class="panel"><h2>Live services</h2><div class="rows" id="adm_l"></div></div>'+
@@ -435,6 +529,8 @@ function renderAdminLists(){
   var el=document.getElementById('adm_rep');if(el)el.innerHTML=open.map(function(r){return row(esc(r.serviceTitle||'Service'),esc(r.reason)+(r.text?' · '+esc(r.text):''),'<button class="btn ghost small" type="button" data-rp="view" data-id="'+esc(r.serviceId)+'">View</button><button class="btn danger small" type="button" data-rp="remove" data-id="'+esc(r.serviceId)+'" data-rid="'+esc(r.id)+'">Remove service</button><button class="btn ghost small" type="button" data-rp="close" data-rid="'+esc(r.id)+'">Dismiss</button>')}).join('')||E('No open reports.');
   el=document.getElementById('adm_p');if(el)el.innerHTML=p.map(function(x){return row(esc(x.title),esc(x.name)+' · '+esc(x.area),'<button class="btn small" type="button" data-act="approve" data-id="'+esc(x.id)+'">Approve</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Reject</button>')}).join('')||E('Nothing waiting.');
   el=document.getElementById('adm_l');if(el)el.innerHTML=a.map(function(x){return row(esc(x.title)+(x.verified?' '+TICK:''),esc(x.name)+' · '+esc(x.area),'<button class="btn ghost small" type="button" data-act="feat" data-id="'+esc(x.id)+'">'+(x.featured?'Unfeature':'Feature')+'</button><button class="btn ghost small" type="button" data-act="verify" data-id="'+esc(x.id)+'">'+(x.verified?'Unverify':'Verify')+'</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Remove</button>')}).join('')||E('No live services yet.');
+  var oa=S.ordA,od=oa.filter(function(o){return o.status==='completed'}),ov2=od.reduce(function(a,o){return a+(Number(o.price)||0)},0),of=od.reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
+  el=document.getElementById('adm_ord');if(el)el.innerHTML='Total orders: '+oa.length+' \u00B7 Open: '+oa.filter(function(o){return o.status==='requested'||o.status==='accepted'||o.status==='delivered'}).length+'<br>Completed: '+od.length+' \u00B7 Value: '+naira(ov2)+'<br><b>Monetra share owed to you: '+naira(of)+'</b>';
   var tv=0,tc=0;S.ads.forEach(function(x){tv+=x.views||0;tc+=x.clicks||0});
   el=document.getElementById('adm_tot');if(el)el.textContent='Total seen: '+tv+' · Total taps: '+tc;
   el=document.getElementById('adm_ads');if(el)el.innerHTML=S.ads.map(function(x){var v=x.views||0,c=x.clicks||0,r=v?Math.round(c*1000/v)/10:0;return row(esc(x.name)+' <span class="pill '+(x.active?'ok':'')+'">'+(x.active?'Live':'Paused')+'</span>',esc(x.text)+'<br>Seen '+v+' times · Tapped '+c+' times · '+r+'%','<button class="btn ghost small" type="button" data-aact="pause" data-aid="'+esc(x.id)+'">'+(x.active?'Pause':'Resume')+'</button><button class="btn danger small" type="button" data-aact="del" data-aid="'+esc(x.id)+'">'+(S.delAd===x.id?'Tap again to delete':'Delete')+'</button>')}).join('')||E('No ads yet. Add your first shop below.');
@@ -479,6 +575,29 @@ app.addEventListener('click',async function(e){
   if(!t){var c=e.target.closest('[data-svc]');if(c)openService(c.dataset.svc);return}
   var d=t.dataset,id=t.id;
   if(d.fav){toggleFav(d.fav);return}
+  if(d.svc){openService(d.svc);return}
+  if(d.pk!==undefined){S.pk=Number(d.pk);renderPkg();return}
+  if(d.otab){S.otab=d.otab;render();return}
+  if(d.oact){
+    var oid=d.oid;
+    if(d.oact==='completed'&&S.confirm!==oid){S.confirm=oid;render();return}
+    try{await updateDoc(doc(db,'orders',oid),{status:d.oact,updatedAt:serverTimestamp()});S.confirm='';if(d.oact==='completed')toast('Order completed. Please leave a review.')}catch(x){toast('Could not update. Try again.')}
+    return}
+  if(d.rq){
+    var rr=S.reqs.find(function(q){return q.id===d.rid});
+    try{
+      if(d.rq==='offer'&&rr){offerRequest(rr);return}
+      if(d.rq==='close'||d.rq==='del')await updateDoc(doc(db,'requests',d.rid),{status:'closed'});
+    }catch(x){toast('Could not update the request.')}
+    return}
+  if(id==='orderBtn'){openOrder();return}
+  if(id==='reqGo'){
+    var rt=(document.getElementById('r_title').value||'').trim();
+    if(!rt){setErr('Write what you need.');return}
+    t.disabled=true;
+    try{await addDoc(collection(db,'requests'),{title:rt,cat:document.getElementById('r_cat').value,budget:parseInt((document.getElementById('r_bud').value||'').replace(/\D/g,''),10)||0,area:(document.getElementById('r_area').value||'').trim()||'Jalingo',desc:(document.getElementById('r_desc').value||'').trim().slice(0,300),buyerUid:S.user.uid,buyerName:S.user.displayName||'Customer',status:'open',createdAt:serverTimestamp()});toast('Request posted.');go('requests')}
+    catch(x){setErr('Could not post. Check your connection and try again.');t.disabled=false}
+    return}
   if(d.ad){countAd(d.ad,'clicks');return}
   if(d.chat){openChat(d.chat,d.title,d.pname);return}
   if(d.open){showChat(d.open);return}
@@ -539,8 +658,9 @@ app.addEventListener('click',async function(e){
     var title=g('j_title'),name=g('j_name');
     if(!title||!name){setErr('Fill in what you do and your name.');return}
     if(!document.getElementById('j_agree').checked){setErr('Please tick the box to agree to the commission.');return}
-    var dd=myService()||{},price=parseInt(g('j_price').replace(/\D/g,''),10)||0;
-    var data={ownerUid:S.user.uid,title:title,name:name,price:price,cat:document.getElementById('j_cat').value,area:g('j_area')||'Jalingo',desc:g('j_desc'),photo:S.photo||dd.photo||'',agreed:true,commission:Number(S.settings.commission)||7,featured:!!dd.featured,verified:!!dd.verified,status:dd.id?(dd.status==='approved'?'pending':dd.status):'pending'};
+    var dd=myService()||{},packages=[];['Basic','Standard','Premium'].forEach(function(n,i){var pp=parseInt((document.getElementById('pk'+i+'_p').value||'').replace(/\D/g,''),10)||0;if(pp>0)packages.push({name:n,price:pp,days:parseInt((document.getElementById('pk'+i+'_d').value||'').replace(/\D/g,''),10)||0,desc:(document.getElementById('pk'+i+'_t').value||'').trim().slice(0,80)})});
+    var price=packages.length?Math.min.apply(null,packages.map(function(x){return x.price})):0;
+    var data={ownerUid:S.user.uid,title:title,name:name,price:price,packages:packages,cat:document.getElementById('j_cat').value,area:g('j_area')||'Jalingo',desc:g('j_desc'),photo:S.photo||dd.photo||'',agreed:true,commission:Number(S.settings.commission)||7,featured:!!dd.featured,verified:!!dd.verified,status:dd.id?(dd.status==='approved'?'pending':dd.status):'pending'};
     if(!dd.id)data.createdAt=serverTimestamp();
     t.disabled=true;try{await setDoc(doc(db,'services',S.user.uid),data,{merge:true});toast(dd.id?'Saved.':'Sent. We will approve it soon.');S.photo='';go('account')}catch(x){setErr('Could not save. Check your connection and try again.');t.disabled=false}return}
   if(id==='delMine'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to delete';return}try{await deleteDoc(doc(db,'services',S.user.uid));toast('Deleted.');go('account')}catch(x){setErr('Could not delete.')}return}
@@ -570,4 +690,3 @@ app.addEventListener('click',async function(e){
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
 render();
-

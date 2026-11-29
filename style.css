@@ -210,3 +210,28 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .sh-o:active{background:var(--t1)}
 .sh-o.on{background:var(--brand);color:var(--brand-ink);font-weight:600}
 @media (prefers-reduced-motion:reduce){#sheet .sh,#sheet .sh-bg{animation:none}}
+.pk{border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:12px 0;background:var(--surface)}
+.pktabs{display:flex;border-bottom:1px solid var(--line)}
+.pkt{flex:1;padding:12px 6px;background:transparent;border:0;border-bottom:3px solid transparent;font:600 .95rem var(--font-body);color:var(--muted);cursor:pointer}
+.pkt.on{color:var(--brand);border-bottom-color:var(--brand)}
+.pkbody{padding:14px}
+.pkbody p{margin:6px 0 0;overflow-wrap:anywhere}
+.pkp{font:700 1.6rem var(--font-display)}
+.pkf{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface)}
+.pkf label{display:block;margin-top:8px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions .btn.full{flex:1 1 100%}
+.ordsum{background:var(--t1);border-radius:12px;padding:12px;margin-bottom:10px}
+#sheet textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:4px 0 8px}
+#sheet .btn{width:100%;margin-top:8px}
+#sheet .err{color:var(--danger);min-height:1em}
+.oc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:10px;overflow-wrap:anywhere}
+.och{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.och .price{flex:none}
+.oc .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 6px}
+.stats>div{background:var(--t1);border-radius:14px;padding:12px 8px;text-align:center;min-width:0}
+.stats b{display:block;font:700 1.05rem var(--font-display);overflow-wrap:anywhere}
+.stats small{color:var(--muted)}
+.tabs{display:flex;gap:8px;margin:8px 0}
+.navbar .nav{min-width:0;padding-left:2px;padding-right:2px}
