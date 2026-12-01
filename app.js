@@ -1,12 +1,15 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile,sendPasswordResetEmail,reauthenticateWithCredential,EmailAuthProvider,updatePassword} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile,sendPasswordResetEmail,reauthenticateWithCredential,EmailAuthProvider,updatePassword,deleteUser} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,collection,collectionGroup,doc,setDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,addDoc,orderBy,increment,arrayUnion,arrayRemove} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {CONFIG} from "./config.js";
 
 (function(){var sp=document.getElementById('splash');if(!sp)return;try{if(sessionStorage.getItem('splash')==='1'){sp.remove();return}sessionStorage.setItem('splash','1')}catch(e){}})();
 
 var CATS=['Phones & Gadgets','Fashion & Tailoring','Food','Home & Repairs','Beauty','Tutoring','Transport & Delivery','Other'];
-var AREAS=['Sabon Gari','Barade','Magami','Mayo Gwoi'];
+var STATES=['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','FCT Abuja','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara'];
+var APP_VER='1.0';
+function svcState(l){return l.state||'Taraba'}
+function stateOpts(sel,first){return '<option value="">'+first+'</option>'+STATES.map(function(s){return '<option'+(s===sel?' selected':'')+'>'+esc(s)+'</option>'}).join('')}
 var CI=[
  '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
  '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8l11 10M8.5 16L20 6"/>',
@@ -46,7 +49,7 @@ var TICK='<svg viewBox="0 0 24 24" width="15" height="15" aria-label="Verified" 
 
 var app=document.getElementById('app');
 var configured=CONFIG&&CONFIG.firebase&&CONFIG.firebase.apiKey&&CONFIG.firebase.apiKey.indexOf('PASTE')<0;
-var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],ordB:[],ordS:[],ordA:[],reqs:[],banks:null,priv:null,payMode:'',payBusy:'',otab:'buy',pk:0,confirm:'',settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
+var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],ordB:[],ordS:[],ordA:[],reqs:[],banks:null,priv:null,payMode:'',payBusy:'',otab:'buy',pk:0,confirm:'',settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',state:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
 var ST={};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function naira(n){return '₦'+Number(n).toLocaleString('en-NG')}
@@ -158,7 +161,7 @@ function navbar(){
   items.push(b('data-go="orders"','bag','Orders'+(oc?' '+oc:''),v==='orders'));
   items.push(b('data-go="inbox"','chat','Chats'+(n?' '+n:''),v==='inbox'||v==='chat'));
   if(isAdmin())items.push(b('data-go="admin"','admin','Admin',v==='admin'));
-  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'||v==='saved'||v==='payout'));
+  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'||v==='saved'||v==='payout'||v==='faq'));
   return '<nav class="navbar" aria-label="Main">'+items.join('')+'</nav>';
 }
 
@@ -179,6 +182,7 @@ function render(){
   else if(v==='account')h+=accountView();
   else if(v==='about')h+=aboutView();
   else if(v==='pass')h+=passView();
+  else if(v==='faq')h+=faqView();
   else if(v==='orders')h+=ordersView();
   else if(v==='payout')h+=payoutView();
   else if(v==='requests')h+=requestsView();
@@ -195,13 +199,13 @@ function render(){
 
 /* ---------- home ---------- */
 function homeView(){
-  var ao=['<option value="All">All areas</option>'].concat(AREAS.map(function(a){return '<option'+(S.area===a?' selected':'')+'>'+esc(a)+'</option>'})).join('');
+  var ao='<option value="All">All Nigeria</option>'+STATES.map(function(a){return '<option'+(S.state===a?' selected':'')+'>'+esc(a)+'</option>'}).join('');
   var so=[['feat','Recommended'],['top','Top rated'],['new','Newest'],['price','Lowest price']].map(function(x){return '<option value="'+x[0]+'"'+(S.sort===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('');
-  return '<header class="hero"><div class="brandrow"><span class="logo">M</span><b>Monetra</b></div><h1>Find any service in Jalingo.</h1><p>Tailors, repairers, tutors, riders and more. See the price, then chat inside the app.</p>'+
+  return '<header class="hero"><div class="brandrow"><span class="logo">M</span><b>Monetra</b></div><h1>Find any service in Nigeria.</h1><p>Tailors, repairers, tutors, riders and more. See the price, then chat inside the app.</p>'+
    '<div class="heroact"><button class="btn pop" data-go="join" type="button">Offer your service</button><span class="sticker">100% free</span></div></header>'+
    '<div class="search"><input id="q" type="search" placeholder="Search: tailor, phone repair, delivery..." aria-label="Search services" autocomplete="off" value="'+esc(S.q)+'"></div>'+
    '<div class="chips" id="chips" role="group" aria-label="Categories"></div>'+
-   '<div class="filters"><select id="f_area" aria-label="Area">'+ao+'</select><select id="f_sort" aria-label="Sort">'+so+'</select></div>'+
+   '<div class="filters"><select id="f_state" aria-label="State">'+ao+'</select><select id="f_sort" aria-label="Sort">'+so+'</select></div>'+
    '<div id="ad"></div><div class="count" id="count" aria-live="polite"></div><div class="grid" id="grid"></div>'+
    '<footer><span>Meet in a public place and check the work before you pay.</span></footer>';
 }
@@ -211,7 +215,7 @@ function renderAd(){
   var list=S.ads.filter(function(a){return a.active}).slice(0,3);
   if(!list.length){
     var link=wa(S.settings.whatsapp,'Hello, I want to advertise on Monetra.');
-    el.innerHTML='<div class="ad"><div><span class="tag">Advertise here</span><b>Your shop here</b><small>Reach people in Jalingo every day. Advertise on Monetra.</small></div>'+(link?'<a class="btn small" href="'+esc(link)+'" target="_blank" rel="noopener">Ask about ads</a>':'')+'</div>';
+    el.innerHTML='<div class="ad"><div><span class="tag">Advertise here</span><b>Your shop here</b><small>Reach customers across Nigeria every day. Advertise on Monetra.</small></div>'+(link?'<a class="btn small" href="'+esc(link)+'" target="_blank" rel="noopener">Ask about ads</a>':'')+'</div>';
     return;
   }
   el.innerHTML=list.map(function(a){var l=wa(a.phone,'Hello, I saw your ad on Monetra.');return '<div class="ad"><div><span class="tag">Ad</span><b>'+esc(a.name)+'</b><small>'+esc(a.text)+'</small></div>'+(l?'<a class="btn small" data-ad="'+esc(a.id)+'" href="'+esc(l)+'" target="_blank" rel="noopener">Chat</a>':'')+'</div>'}).join('');
@@ -227,9 +231,9 @@ function listFiltered(src){
   var t=S.q.trim().toLowerCase();
   var l=src.filter(function(x){
     if(S.cat!=='All'&&x.cat!==S.cat)return false;
-    if(S.area!=='All'&&x.area!==S.area)return false;
+    if(S.state!=='All'&&svcState(x)!==S.state)return false;
     if(!t)return true;
-    return (x.title+' '+x.desc+' '+x.area+' '+x.cat+' '+x.name).toLowerCase().indexOf(t)>-1;
+    return (x.title+' '+x.desc+' '+x.area+' '+svcState(x)+' '+x.cat+' '+x.name).toLowerCase().indexOf(t)>-1;
   });
   var s=S.sort;
   l.sort(function(a,b){
@@ -246,13 +250,13 @@ function cardHtml(l,i){
   var media=l.photo?'<img src="'+esc(l.photo)+'" alt="" loading="lazy">':'<span class="ti">'+ci(l.cat,64)+'</span>';
   return '<article class="card'+(i>=0?' rise':'')+'"'+(i>=0?' style="--i:'+Math.min(i,8)+'"':'')+' data-svc="'+esc(l.id)+'" tabindex="0" role="button" aria-label="'+esc(l.title)+'">'+
    '<div class="tile" style="background:'+tileColor(l.cat)+'">'+(l.featured?'<span class="badge">Featured</span>':'')+'<button class="heart'+(fav?' on':'')+'" type="button" data-fav="'+esc(l.id)+'" aria-label="Save this service">'+heartSvg(fav)+'</button>'+media+'</div>'+
-   '<div class="cbody"><div class="price">'+(l.price?'From '+naira(l.price):'Ask price')+'</div><h3>'+esc(l.title)+'</h3><div class="meta">'+esc(l.name)+(l.verified?' <span class="vf">'+TICK+'</span>':'')+' · '+esc(l.area)+'</div><div class="meta">'+ratingHtml(r)+'</div></div></article>';
+   '<div class="cbody"><div class="price">'+(l.price?'From '+naira(l.price):'Ask price')+'</div><h3>'+esc(l.title)+'</h3><div class="meta">'+esc(l.name)+(l.verified?' <span class="vf">'+TICK+'</span>':'')+' · '+esc(l.area?l.area+', ':'')+esc(svcState(l))+'</div><div class="meta">'+ratingHtml(r)+'</div></div></article>';
 }
 function renderGrid(){
   var g=document.getElementById('grid');if(!g)return;var cnt=document.getElementById('count');
   if(!S.loaded){g.innerHTML='<div class="card sk"></div><div class="card sk"></div><div class="card sk"></div><div class="card sk"></div>';cnt.textContent='Loading...';return}
   if(S.loadErr&&!S.approved.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">Could not load services. Check your data connection and refresh.</div>';cnt.textContent='';return}
-  var list=listFiltered(S.approved),filt=S.q.trim()||S.cat!=='All'||S.area!=='All';
+  var list=listFiltered(S.approved),filt=S.q.trim()||S.cat!=='All'||S.state!=='All';
   cnt.textContent=list.length+(list.length===1?' service':' services')+(filt?' found':' available');
   if(!list.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">'+(S.approved.length?'Nothing matches. Try a shorter word or another area.':'No services yet. Be the first. It is free to join.')+'</div>';return}
   var anim=S.gridAnim;S.gridAnim=false;
@@ -289,7 +293,7 @@ function serviceView(){
   var media=l.photo?'<img src="'+esc(l.photo)+'" alt="'+esc(l.title)+'">':'<span class="ti big">'+ci(l.cat,96)+'</span>';
   return backBtn()+'<div class="dhero" style="background:'+tileColor(l.cat)+'">'+media+'</div>'+
    '<h1 class="dtitle">'+esc(l.title)+'</h1><div class="price lg">'+(l.price?'From '+naira(l.price):'Ask price')+'</div>'+
-   '<div class="prov"><span class="avatar">'+esc(initials(l.name))+'</span><div><b>'+esc(l.name)+'</b>'+(l.verified?' <span class="vf">'+TICK+'</span>':'')+'<br><small class="cnt">'+esc(l.area)+'</small></div></div>'+
+   '<div class="prov"><span class="avatar">'+esc(initials(l.name))+'</span><div><b>'+esc(l.name)+'</b>'+(l.verified?' <span class="vf">'+TICK+'</span>':'')+'<br><small class="cnt">'+esc(l.area?l.area+', ':'')+esc(svcState(l))+'</small></div></div>'+
    '<div class="tags"><span class="pill">'+esc(l.cat)+'</span>'+(l.verified?'<span class="pill ok">Verified</span>':'')+(l.featured?'<span class="pill">Featured</span>':'')+'</div>'+
    '<div id="pkg"></div>'+(l.desc?'<p class="ddesc">'+esc(l.desc)+'</p>':'')+
    '<div class="actions">'+(mine?'<span class="btn wa" aria-disabled="true">This is your service</span>':(pkgs(l).length?'<button class="btn full" type="button" id="orderBtn">Order now</button>':'')+'<button class="btn wa" type="button" data-chat="'+esc(l.id)+'" data-title="'+esc(l.title)+'" data-pname="'+esc(l.name)+'">Chat now</button>')+
@@ -367,9 +371,11 @@ async function sendReport(){
   catch(e){setErr('Could not send the report. Try again.')}
 }
 async function shareApp(){
-  var url=location.href.split('#')[0];
-  if(navigator.share){try{await navigator.share({title:'Monetra',text:'Find any service in Jalingo on Monetra. Free to use.',url:url})}catch(e){}return}
-  try{await navigator.clipboard.writeText(url);toast('Link copied. Paste it in WhatsApp.')}catch(e){toast(url)}
+  var apk=(CONFIG&&CONFIG.inviteApk)||'https://github.com/ahmadmamaniadam012-cloud/monetra/releases/latest';
+  var web=(CONFIG&&CONFIG.inviteWeb)||'https://ahmadmamaniadam012-cloud.github.io/monetra/';
+  var text='Find any service in Nigeria on Monetra. Free to use.\nAndroid app: '+apk+'\niPhone or browser: '+web;
+  if(navigator.share){try{await navigator.share({title:'Monetra',text:text})}catch(e){}return}
+  try{await navigator.clipboard.writeText(text);toast('Invite copied. Paste it in WhatsApp.')}catch(e){toast('Could not copy. Try again.')}
 }
 
 /* ---------- auth ---------- */
@@ -387,7 +393,7 @@ function authErr(e){var c=e&&e.code||'';if(c.indexOf('invalid-email')>-1)return 
 function li(icon,label,sub,attr){return '<button class="li" type="button" '+attr+'><span class="lic">'+svg(IC[icon],20)+'</span><span class="lit">'+label+(sub?'<small>'+sub+'</small>':'')+'</span>'+svg(IC.chev,18)+'</button>'}
 function accountView(){
   var help=wa(S.settings.whatsapp,'Hello, I need help with Monetra.');
-  var common=(S.installEvt?li('dl','Install Monetra','Add the app to your home screen','id="install"'):'')+li('share','Invite friends','Share the app on WhatsApp','id="share"')+(help?'<a class="li" href="'+esc(help)+'" target="_blank" rel="noopener"><span class="lic">'+svg(IC.help,20)+'</span><span class="lit">Help and contact<small>Chat with us on WhatsApp</small></span>'+svg(IC.chev,18)+'</a>':'')+li('doc','Terms and privacy','','data-go="about"');
+  var common=(S.installEvt?li('dl','Install Monetra','Add the app to your home screen','id="install"'):'')+li('share','Invite friends','Share the app on WhatsApp','id="share"')+(help?'<a class="li" href="'+esc(help)+'" target="_blank" rel="noopener"><span class="lic">'+svg(IC.help,20)+'</span><span class="lit">Help and contact<small>Chat with us on WhatsApp</small></span>'+svg(IC.chev,18)+'</a>':'')+li('help','Help and FAQ','How Monetra works','data-go="faq"')+li('doc','Terms and privacy','','data-go="about"');
   if(!S.user)return '<h2 class="ptitle">Account</h2><div class="panel"><h2>Join Monetra</h2><p class="note">Sign in to chat with providers, save services, leave reviews and offer your own service for free.</p><div class="actions"><button class="btn" type="button" data-go="auth" id="toSignIn">Sign in</button><button class="btn ghost" type="button" id="toSignUp">Create account</button></div></div>'+common;
   var me=myService(),st=me&&me.status;
   var nm=S.user.displayName||'Your name';
@@ -399,9 +405,39 @@ function accountView(){
    li('edit','Edit my name','','id="editName"')+
    li('lock','Change password','Use your current password','data-go="pass"')+
    common+
-   li('out','Sign out','','id="out"');
+   li('out','Sign out','','id="out"')+
+   (isAdmin()?'':li('lock','Delete account','Remove your login and listing','id="delAcct"'))+
+   '<p class="note" style="text-align:center;margin-top:16px">Monetra version '+APP_VER+'</p>';
 }
 
+function faqView(){
+  var q=[['How do I find a service?','Search on Home or pick a category and a state. Tap a service to see packages, reviews and the provider.'],
+   ['How do I order?','Open a service, pick a package and tap Order now. The provider accepts, does the work and marks it delivered. You then pay and confirm.'],
+   ['How do I pay?','Pay in the app by card or bank transfer if the provider has set up a payout account, or pay cash. Meet in a public place and check the work first.'],
+   ['How do I offer my service?','Go to Account, tap Offer your service and fill in your packages. It is free. We check it, then it goes live.'],
+   ['How do I get paid?','Add your bank in Account, Payout account. Customers who pay in the app are paid straight to your bank. Monetra keeps its agreed percentage.'],
+   ['Someone is cheating or lying.','Open their service and tap Report this service. Never send money to someone you do not trust.'],
+   ['How do I delete my account?','Account, then Delete account at the bottom.']];
+  return backBtn('Account').replace('data-back="1"','data-go="account"')+'<div class="panel"><h2>Help and FAQ</h2>'+q.map(function(x){return '<details class="faq"><summary>'+esc(x[0])+'</summary><p>'+esc(x[1])+'</p></details>'}).join('')+'</div>';
+}
+function openDelete(){
+  closeSheet();var ov=document.createElement('div');ov.id='sheet';
+  ov.innerHTML='<div class="sh-bg"></div><div class="sh"><div class="sh-grab"></div><div class="sh-t">Delete your account?</div><p class="note" style="margin:0 8px 8px">This removes your login and your service listing. It cannot be undone. Type your password to confirm.</p><input id="d_pass" type="password" autocomplete="current-password" placeholder="Your password" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"><div class="err" id="derr" role="alert"></div><button class="btn danger" type="button" id="dGo">Delete my account</button><button class="btn ghost" type="button" id="dNo">Cancel</button></div>';
+  ov.addEventListener('click',async function(e){
+    if(e.target.classList.contains('sh-bg')||e.target.closest('#dNo')){closeSheet();return}
+    var b=e.target.closest('#dGo');if(!b)return;
+    var pw=document.getElementById('d_pass').value,er=document.getElementById('derr');
+    if(!pw){er.textContent='Type your password.';return}
+    b.disabled=true;
+    try{
+      await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(S.user.email,pw));
+      try{await deleteDoc(doc(db,'services',S.user.uid))}catch(x){}
+      await deleteUser(auth.currentUser);
+      closeSheet();go('home');toast('Your account was deleted.');
+    }catch(x){var c=(x&&x.code)||'';er.textContent=c.indexOf('wrong-password')>-1||c.indexOf('invalid-credential')>-1?'Wrong password.':'Could not delete. Try again.';b.disabled=false}
+  });
+  document.body.appendChild(ov);
+}
 function passView(){
   return '<div class="back"><button class="btn ghost small" data-go="account" type="button">'+svg(IC.back,16)+'Account</button></div><div class="panel"><h2>Change password</h2><p class="note">For your safety, type your current password first. Use a new password nobody can guess, and do not share it.</p>'+
    '<div class="form"><label class="full">Current password<input id="p_old" type="password" autocomplete="current-password"></label><label class="full">New password (6 or more characters)<input id="p_new" type="password" autocomplete="new-password"></label><label class="full">Type the new password again<input id="p_new2" type="password" autocomplete="new-password"></label>'+
@@ -438,13 +474,12 @@ function pkgForm(d){
 function joinView(){
   var d=myService()||{},st=d.status,c=S.settings.commission;
   var opts=CATS.map(function(x){return '<option'+(x===d.cat?' selected':'')+'>'+esc(x)+'</option>'}).join('');
-  var dl=AREAS.map(function(x){return '<option value="'+esc(x)+'">'}).join('');
   var prev=(S.photo||d.photo)?'<img src="'+esc(S.photo||d.photo)+'" alt="Your photo">':'<span>No photo yet</span>';
   return backBtn()+'<div class="panel"><h2>'+(d.id?'Your service':'Offer your service')+'</h2>'+
    (st?'<p>Status: <span class="pill '+(st==='approved'?'ok':st==='removed'?'bad':'')+'">'+(st==='approved'?'Live':st==='pending'?'Waiting for approval':'Removed')+'</span></p>':'<p class="note">It is free. We check every service before it goes live, then customers can find you and chat with you here.</p>')+
    '<div class="form"><label class="full">What do you do? (example: Phone screen repair)<input id="j_title" maxlength="80" value="'+esc(d.title)+'"></label>'+
    '<label>Your name<input id="j_name" maxlength="40" value="'+esc(d.name||(S.user&&S.user.displayName)||'')+'"></label>'+
-   '<label>Category<select id="j_cat">'+opts+'</select></label><label>Area<input id="j_area" list="areas" maxlength="40" value="'+esc(d.area)+'"></label><datalist id="areas">'+dl+'</datalist>'+
+   '<label>Category<select id="j_cat">'+opts+'</select></label><label>State<select id="j_state" aria-label="State">'+stateOpts(d.id?svcState(d):'','Choose your state')+'</select></label><label>City or area<input id="j_area" maxlength="40" value="'+esc(d.area)+'"></label>'+
    '<label class="full">About your service<textarea id="j_desc" rows="3" maxlength="200">'+esc(d.desc)+'</textarea></label>'+
    pkgForm(d)+'<label class="full">Photo<input id="j_photo" type="file" accept="image/*"></label><div class="full photoprev" id="j_prev">'+prev+'</div>'+
    '<div class="full agree"><label class="check" style="flex-direction:row;gap:8px;color:var(--ink);font-size:.9rem"><input id="j_agree" type="checkbox" style="width:auto"'+(d.agreed?' checked':'')+'> <span>I agree that Monetra takes <b>'+esc(c)+'%</b> of the value of jobs completed through Monetra orders. It is free to join.</span></label></div>'+
@@ -523,15 +558,15 @@ function ordersView(){
 /* ---------- jobs board ---------- */
 function reqCard(r){
   var mine=S.user&&S.user.uid===r.buyerUid;
-  return '<div class="oc"><div class="och"><b>'+esc(r.title)+'</b>'+(r.budget?'<span class="price">'+naira(r.budget)+'</span>':'')+'</div><div class="meta">'+esc(r.cat||'')+' \u00B7 '+esc(r.area||'Jalingo')+' \u00B7 '+esc(r.buyerName||'Customer')+' \u00B7 '+ago(r.createdAt)+'</div>'+(r.desc?'<p class="ddesc">'+esc(r.desc)+'</p>':'')+'<div class="acts">'+(mine?'<button class="btn ghost small" type="button" data-rq="close" data-rid="'+esc(r.id)+'">Close request</button>':'<button class="btn small" type="button" data-rq="offer" data-rid="'+esc(r.id)+'">I can do this</button>')+(isAdmin()&&!mine?'<button class="btn danger small" type="button" data-rq="del" data-rid="'+esc(r.id)+'">Remove</button>':'')+'</div></div>';
+  return '<div class="oc"><div class="och"><b>'+esc(r.title)+'</b>'+(r.budget?'<span class="price">'+naira(r.budget)+'</span>':'')+'</div><div class="meta">'+esc(r.cat||'')+' \u00B7 '+esc((r.area?r.area+', ':'')+(r.state||'Nigeria'))+' \u00B7 '+esc(r.buyerName||'Customer')+' \u00B7 '+ago(r.createdAt)+'</div>'+(r.desc?'<p class="ddesc">'+esc(r.desc)+'</p>':'')+'<div class="acts">'+(mine?'<button class="btn ghost small" type="button" data-rq="close" data-rid="'+esc(r.id)+'">Close request</button>':'<button class="btn small" type="button" data-rq="offer" data-rid="'+esc(r.id)+'">I can do this</button>')+(isAdmin()&&!mine?'<button class="btn danger small" type="button" data-rq="del" data-rid="'+esc(r.id)+'">Remove</button>':'')+'</div></div>';
 }
 function requestsView(){
   var list=S.reqs.slice().sort(function(a,b){return ms(b.createdAt)-ms(a.createdAt)});
-  return '<h2 class="ptitle">Jobs board</h2><p class="note">People in Jalingo post what they need. Providers reply with an offer.</p><div class="actions"><button class="btn pop" type="button" data-go="newreq">Post a request</button></div>'+(list.map(reqCard).join('')||'<div class="empty">No requests yet. Post what you need and providers will reply.</div>');
+  return '<h2 class="ptitle">Jobs board</h2><p class="note">People across Nigeria post what they need. Providers reply with an offer.</p><div class="actions"><button class="btn pop" type="button" data-go="newreq">Post a request</button></div>'+(list.map(reqCard).join('')||'<div class="empty">No requests yet. Post what you need and providers will reply.</div>');
 }
 function newReqView(){
   var opts=CATS.map(function(x){return '<option>'+esc(x)+'</option>'}).join('');
-  return '<div class="back"><button class="btn ghost small" data-go="requests" type="button">'+svg(IC.back,16)+'Jobs</button></div><div class="panel"><h2>Post a request</h2><p class="note">Say what you need. Providers will chat with you with their offers.</p><div class="form"><label class="full">What do you need?<input id="r_title" maxlength="100" placeholder="Example: Need a tailor for 2 agbada"></label><label>Category<select id="r_cat">'+opts+'</select></label><label>Budget (\u20A6)<input id="r_bud" inputmode="numeric"></label><label class="full">Area<input id="r_area" maxlength="40" placeholder="Example: Barade"></label><label class="full">Details<textarea id="r_desc" rows="3" maxlength="300"></textarea></label><div class="full err" id="err" role="alert"></div><div class="full"><button class="btn" id="reqGo" type="button">Post request</button></div></div></div>';
+  return '<div class="back"><button class="btn ghost small" data-go="requests" type="button">'+svg(IC.back,16)+'Jobs</button></div><div class="panel"><h2>Post a request</h2><p class="note">Say what you need. Providers will chat with you with their offers.</p><div class="form"><label class="full">What do you need?<input id="r_title" maxlength="100" placeholder="Example: Need a tailor for 2 agbada"></label><label>Category<select id="r_cat">'+opts+'</select></label><label>Budget (\u20A6)<input id="r_bud" inputmode="numeric"></label><label>State<select id="r_state" aria-label="State">'+stateOpts('','Choose your state')+'</select></label><label>City or area<input id="r_area" maxlength="40" placeholder="Example: Ikeja"></label><label class="full">Details<textarea id="r_desc" rows="3" maxlength="300"></textarea></label><div class="full err" id="err" role="alert"></div><div class="full"><button class="btn" id="reqGo" type="button">Post request</button></div></div></div>';
 }
 async function offerRequest(r){
   if(!S.user){S.tab='in';go('auth');return}
@@ -546,11 +581,11 @@ async function offerRequest(r){
 function aboutView(){
   var c=S.settings.commission;
   return backBtn()+'<div class="panel legal"><h2>Terms and privacy</h2><p class="note">A plain-language summary.</p>'+
-   '<h3>What Monetra is</h3><p>Monetra helps people in Jalingo find service providers and chat with them. Monetra does not do the work and is not a party to the deals you make. Meet in a public place and check the work before you pay.</p>'+
+   '<h3>What Monetra is</h3><p>Monetra helps people across Nigeria find service providers and chat with them. Monetra does not do the work and is not a party to the deals you make. Meet in a public place and check the work before you pay.</p>'+
    '<h3>What we keep</h3><p>Your name and email, the service you list (name, price, area, description, photo), your reviews, saved services and chats. A live service and its reviews are public. Chats are meant to be private between the two people in them. The app owner can technically access stored data and will only look at it to deal with a report or abuse.</p>'+
    '<h3>Rules</h3><p>No scams, fake services, illegal goods or harassment. We can remove a service or an account that breaks these rules.</p>'+
    '<h3>Fees</h3><p>It is free to join and to use. Monetra takes '+esc(c)+'% of the value of jobs completed through Monetra orders. Providers agree to this before listing, and it is shown in their Selling tab.</p>'+
-   '<h3>Your data</h3><p>To delete your account or your data, contact us from the Account screen.</p></div>';
+   '<h3>Your data</h3><p>You can delete your account from the Account screen. This removes your login and your service listing. Chats, orders and reviews you already sent may stay for the other person records.</p></div>';
 }
 
 /* ---------- admin ---------- */
@@ -571,8 +606,8 @@ function renderAdminLists(){
   var open=S.reports.filter(function(r){return r.status==='open'});
   var E=function(t){return '<div class="empty">'+t+'</div>'};
   var el=document.getElementById('adm_rep');if(el)el.innerHTML=open.map(function(r){return row(esc(r.serviceTitle||'Service'),esc(r.reason)+(r.text?' · '+esc(r.text):''),'<button class="btn ghost small" type="button" data-rp="view" data-id="'+esc(r.serviceId)+'">View</button><button class="btn danger small" type="button" data-rp="remove" data-id="'+esc(r.serviceId)+'" data-rid="'+esc(r.id)+'">Remove service</button><button class="btn ghost small" type="button" data-rp="close" data-rid="'+esc(r.id)+'">Dismiss</button>')}).join('')||E('No open reports.');
-  el=document.getElementById('adm_p');if(el)el.innerHTML=p.map(function(x){return row(esc(x.title),esc(x.name)+' · '+esc(x.area),'<button class="btn small" type="button" data-act="approve" data-id="'+esc(x.id)+'">Approve</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Reject</button>')}).join('')||E('Nothing waiting.');
-  el=document.getElementById('adm_l');if(el)el.innerHTML=a.map(function(x){return row(esc(x.title)+(x.verified?' '+TICK:''),esc(x.name)+' · '+esc(x.area),'<button class="btn ghost small" type="button" data-act="feat" data-id="'+esc(x.id)+'">'+(x.featured?'Unfeature':'Feature')+'</button><button class="btn ghost small" type="button" data-act="verify" data-id="'+esc(x.id)+'">'+(x.verified?'Unverify':'Verify')+'</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Remove</button>')}).join('')||E('No live services yet.');
+  el=document.getElementById('adm_p');if(el)el.innerHTML=p.map(function(x){return row(esc(x.title),esc(x.name)+' · '+esc(x.area)+', '+esc(svcState(x)),'<button class="btn small" type="button" data-act="approve" data-id="'+esc(x.id)+'">Approve</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Reject</button>')}).join('')||E('Nothing waiting.');
+  el=document.getElementById('adm_l');if(el)el.innerHTML=a.map(function(x){return row(esc(x.title)+(x.verified?' '+TICK:''),esc(x.name)+' · '+esc(x.area)+', '+esc(svcState(x)),'<button class="btn ghost small" type="button" data-act="feat" data-id="'+esc(x.id)+'">'+(x.featured?'Unfeature':'Feature')+'</button><button class="btn ghost small" type="button" data-act="verify" data-id="'+esc(x.id)+'">'+(x.verified?'Unverify':'Verify')+'</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Remove</button>')}).join('')||E('No live services yet.');
   var oa=S.ordA,od=oa.filter(function(o){return o.status==='completed'}),ov2=od.reduce(function(a,o){return a+(Number(o.price)||0)},0),of=od.filter(function(o){return !o.paid}).reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0),op=od.filter(function(o){return o.paid}).reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
   el=document.getElementById('adm_ord');if(el)el.innerHTML='Total orders: '+oa.length+' \u00B7 Open: '+oa.filter(function(o){return o.status==='requested'||o.status==='accepted'||o.status==='delivered'}).length+'<br>Completed: '+od.length+' \u00B7 Value: '+naira(ov2)+'<br>Collected automatically (paid in app): '+naira(op)+'<br><b>Cash jobs, share owed to you: '+naira(of)+'</b>';
   var tv=0,tc=0;S.ads.forEach(function(x){tv+=x.views||0;tc+=x.clicks||0});
@@ -619,7 +654,7 @@ app.addEventListener('keydown',function(e){
 app.addEventListener('input',function(e){if(e.target.id==='q'){S.q=e.target.value;renderGrid()}});
 app.addEventListener('change',function(e){
   if(e.target.id==='p_show'){['p_old','p_new','p_new2'].forEach(function(i){var f=document.getElementById(i);if(f)f.type=e.target.checked?'text':'password'})}
-  if(e.target.id==='f_area'){S.area=e.target.value;renderGrid()}
+  if(e.target.id==='f_state'){S.state=e.target.value;renderGrid()}
   if(e.target.id==='f_sort'){S.sort=e.target.value;renderGrid()}
   if(e.target.id==='j_photo'){var f=e.target.files&&e.target.files[0];if(!f)return;resize(f).then(function(d){S.photo=d;var p=document.getElementById('j_prev');if(p)p.innerHTML='<img src="'+d+'" alt="Your photo">';toast('Photo ready')}).catch(function(){toast('Could not read that photo.')})}
 });
@@ -655,8 +690,9 @@ app.addEventListener('click',async function(e){
   if(id==='reqGo'){
     var rt=(document.getElementById('r_title').value||'').trim();
     if(!rt){setErr('Write what you need.');return}
+    if(!document.getElementById('r_state').value){setErr('Choose your state.');return}
     t.disabled=true;
-    try{await addDoc(collection(db,'requests'),{title:rt,cat:document.getElementById('r_cat').value,budget:parseInt((document.getElementById('r_bud').value||'').replace(/\D/g,''),10)||0,area:(document.getElementById('r_area').value||'').trim()||'Jalingo',desc:(document.getElementById('r_desc').value||'').trim().slice(0,300),buyerUid:S.user.uid,buyerName:S.user.displayName||'Customer',status:'open',createdAt:serverTimestamp()});toast('Request posted.');go('requests')}
+    try{await addDoc(collection(db,'requests'),{title:rt,cat:document.getElementById('r_cat').value,budget:parseInt((document.getElementById('r_bud').value||'').replace(/\D/g,''),10)||0,state:document.getElementById('r_state').value,area:(document.getElementById('r_area').value||'').trim(),desc:(document.getElementById('r_desc').value||'').trim().slice(0,300),buyerUid:S.user.uid,buyerName:S.user.displayName||'Customer',status:'open',createdAt:serverTimestamp()});toast('Request posted.');go('requests')}
     catch(x){setErr('Could not post. Check your connection and try again.');t.disabled=false}
     return}
   if(d.ad){countAd(d.ad,'clicks');return}
@@ -693,6 +729,7 @@ app.addEventListener('click',async function(e){
   if(id==='cancelName'){S.editName=false;render();return}
   if(id==='saveName'){var nn=(document.getElementById('n_name').value||'').trim();if(!nn){toast('Type your name.');return}try{await updateProfile(auth.currentUser,{displayName:nn});S.user=auth.currentUser;S.editName=false;render();toast('Name saved.')}catch(x){toast('Could not save your name.')}return}
   if(id==='passGo'){changePass(t);return}
+  if(id==='delAcct'){openDelete();return}
   if(id==='passForgot'){try{await sendPasswordResetEmail(auth,S.user.email);setErr('');var e2=document.getElementById('err');if(e2){e2.style.color='var(--brand)';e2.textContent='We sent a reset link to '+S.user.email+'. Check your inbox and spam.'}}catch(x){setErr('Could not send. Try again.')}return}
   if(id==='rpToggle'){openReport();return}
   if(id==='rpSend'){sendReport();return}
@@ -718,10 +755,11 @@ app.addEventListener('click',async function(e){
     var g=function(i){return document.getElementById(i).value.trim()};
     var title=g('j_title'),name=g('j_name');
     if(!title||!name){setErr('Fill in what you do and your name.');return}
+    if(!document.getElementById('j_state').value){setErr('Choose your state.');return}
     if(!document.getElementById('j_agree').checked){setErr('Please tick the box to agree to the commission.');return}
     var dd=myService()||{},packages=[];['Basic','Standard','Premium'].forEach(function(n,i){var pp=parseInt((document.getElementById('pk'+i+'_p').value||'').replace(/\D/g,''),10)||0;if(pp>0)packages.push({name:n,price:pp,days:parseInt((document.getElementById('pk'+i+'_d').value||'').replace(/\D/g,''),10)||0,desc:(document.getElementById('pk'+i+'_t').value||'').trim().slice(0,80)})});
     var price=packages.length?Math.min.apply(null,packages.map(function(x){return x.price})):0;
-    var data={ownerUid:S.user.uid,title:title,name:name,price:price,packages:packages,cat:document.getElementById('j_cat').value,area:g('j_area')||'Jalingo',desc:g('j_desc'),photo:S.photo||dd.photo||'',agreed:true,commission:Number(S.settings.commission)||7,featured:!!dd.featured,verified:!!dd.verified,status:dd.id?(dd.status==='approved'?'pending':dd.status):'pending'};
+    var data={ownerUid:S.user.uid,title:title,name:name,price:price,packages:packages,cat:document.getElementById('j_cat').value,state:document.getElementById('j_state').value,area:g('j_area'),desc:g('j_desc'),photo:S.photo||dd.photo||'',agreed:true,commission:Number(S.settings.commission)||7,featured:!!dd.featured,verified:!!dd.verified,status:dd.id?(dd.status==='approved'?'pending':dd.status):'pending'};
     if(!dd.id)data.createdAt=serverTimestamp();
     t.disabled=true;try{await setDoc(doc(db,'services',S.user.uid),data,{merge:true});toast(dd.id?'Saved.':'Sent. We will approve it soon.');S.photo='';go('account')}catch(x){setErr('Could not save. Check your connection and try again.');t.disabled=false}return}
   if(id==='delMine'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Tap again to delete';return}try{await deleteDoc(doc(db,'services',S.user.uid));toast('Deleted.');go('account')}catch(x){setErr('Could not delete.')}return}
@@ -738,7 +776,7 @@ app.addEventListener('click',async function(e){
 (function(){
   var done=false;try{done=localStorage.getItem('onb')==='1'}catch(e){}
   if(done)return;
-  var slides=[[IC.find,'Find any service','Tailors, repairers, tutors, riders and more. All in Jalingo, all in one place.'],[IC.chat,'Chat inside the app','See the price, then message the provider here. No need to share your phone number.'],[IC.svc,'Offer your service','It is free to join. Get found by customers every day.']];
+  var slides=[[IC.find,'Find any service','Tailors, repairers, tutors, riders and more. From Lagos to Maiduguri, all in one place.'],[IC.chat,'Chat inside the app','See the price, then message the provider here. No need to share your phone number.'],[IC.svc,'Offer your service','It is free to join. Get found by customers every day.']];
   var i=0,el=document.createElement('div');el.id='onb';
   function paint(){
     var s=slides[i];
@@ -749,5 +787,9 @@ app.addEventListener('click',async function(e){
   paint();document.body.appendChild(el);
 })();
 
+(function(){
+  function sync(){var b=document.getElementById('offline');if(navigator.onLine===false){if(!b){b=document.createElement('div');b.id='offline';b.setAttribute('role','status');b.textContent='No internet. Check your connection.';document.body.appendChild(b)}}else if(b){b.remove()}}
+  window.addEventListener('online',sync);window.addEventListener('offline',sync);sync();
+})();
 if('serviceWorker' in navigator&&!NATIVE){navigator.serviceWorker.register('sw.js').catch(function(){})}
 render();

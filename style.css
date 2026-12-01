@@ -235,3 +235,10 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 .stats small{color:var(--muted)}
 .tabs{display:flex;gap:8px;margin:8px 0}
 .navbar .nav{min-width:0;padding-left:2px;padding-right:2px}
+
+#offline{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:95;background:var(--danger);color:#fff;text-align:center;padding:8px 12px;font-weight:600;font-size:.9rem}
+.faq{border-top:1px solid var(--line);padding:10px 0}
+.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:8px}
+.faq summary::after{content:"+";color:var(--brand);font-size:1.2rem;line-height:1}
+.faq[open] summary::after{content:"\2212"}
+.faq p{margin:8px 0 0;color:var(--muted)}
