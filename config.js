@@ -7,5 +7,7 @@ export const CONFIG = {
     appId: "1:550202428475:web:2d6ced76561ac20251601e"
   },
   // The email you use to sign in as the boss (admin) of the app:
-  adminEmail: "ahmadmamani405@gmail.com"
+  adminEmail: "ahmadmamani405@gmail.com",
+  // The address of your payment server (set this after you deploy it). Leave empty to keep payments off:
+  payApi: ""
 };

@@ -46,7 +46,7 @@ var TICK='<svg viewBox="0 0 24 24" width="15" height="15" aria-label="Verified" 
 
 var app=document.getElementById('app');
 var configured=CONFIG&&CONFIG.firebase&&CONFIG.firebase.apiKey&&CONFIG.firebase.apiKey.indexOf('PASTE')<0;
-var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],ordB:[],ordS:[],ordA:[],reqs:[],otab:'buy',pk:0,confirm:'',settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
+var S={view:'home',prev:'home',user:null,authReady:false,approved:[],loaded:false,loadErr:false,all:[],mine:null,chats:[],msgs:[],chatId:null,chatMeta:null,ads:[],reviews:[],favs:[],reports:[],ordB:[],ordS:[],ordA:[],reqs:[],banks:null,priv:null,payMode:'',payBusy:'',otab:'buy',pk:0,confirm:'',settings:{commission:7,whatsapp:''},q:'',cat:'All',area:'All',sort:'feat',tab:'in',err:'',photo:'',svcId:null,rate:0,delAd:null,anim:false,gridAnim:true,editName:false,installEvt:null};
 var ST={};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function naira(n){return '₦'+Number(n).toLocaleString('en-NG')}
@@ -64,6 +64,27 @@ var OST={requested:'Waiting for provider',accepted:'In progress',delivered:'Deli
 function pkgs(l){var a=(l.packages||[]).filter(function(p){return p&&p.price>0});if(!a.length&&l.price>0)a=[{name:'Service',price:l.price,days:0,desc:''}];return a}
 function allOrders(){var m={};S.ordB.concat(S.ordS,S.ordA).forEach(function(o){m[o.id]=o});return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return ms(b.updatedAt||b.createdAt)-ms(a.updatedAt||a.createdAt)})}
 function needCount(){if(!S.user)return 0;var me=S.user.uid;return allOrders().filter(function(o){return (o.providerUid===me&&o.status==='requested')||(o.buyerUid===me&&o.status==='delivered')}).length}
+var PAYREF=(function(){try{return new URLSearchParams(location.search).get('reference')||''}catch(e){return ''}})();
+function payOn(){return !!(CONFIG&&CONFIG.payApi)}
+async function api(path,body){
+  var h={'content-type':'application/json'};
+  if(auth&&auth.currentUser){h.authorization='Bearer '+await auth.currentUser.getIdToken()}
+  var r=await fetch(CONFIG.payApi.replace(/\/$/,'')+path,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined});
+  var j=await r.json().catch(function(){return {}});
+  if(!r.ok)throw new Error(j.error||'Something went wrong. Try again.');
+  return j;
+}
+async function checkPayReturn(){
+  if(!PAYREF||!S.user)return;var ref=PAYREF;PAYREF='';
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  try{await api('/verify',{reference:ref});toast('Payment received. Thank you.')}catch(e){toast('We could not confirm the payment yet. If money left your account, the order will update soon.')}
+  S.otab='buy';go('orders');
+}
+async function payOrder(oid,btn){
+  if(btn)btn.disabled=true;
+  try{var r=await api('/pay',{orderId:oid});location.href=r.url}
+  catch(e){toast(e.message);if(btn)btn.disabled=false}
+}
 function ago(t){var s=Math.max(0,(Date.now()-ms(t))/1000);if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return Math.floor(s/86400)+' d ago'}
 function paintNav(){var n=document.querySelector('.navbar');if(n)n.outerHTML=navbar()}
 function ordChanged(){paintNav();if(S.view==='orders')render();else if(S.view==='admin')renderAdminLists()}
@@ -87,6 +108,7 @@ if(configured){
   onSnapshot(doc(db,'settings','main'),function(s){if(s.exists()){S.settings=Object.assign(S.settings,s.data());if(S.view==='home')renderAd()}},function(){});
   onSnapshot(collectionGroup(db,'reviews'),function(s){S.reviews=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});computeStats();refresh()},function(){});
   onSnapshot(query(collection(db,'requests'),where('status','==','open')),function(s){S.reqs=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});if(S.view==='requests')render()},function(){});
+  if(payOn()){api('/config').then(function(j){S.payMode=j.mode;if(S.view==='orders')render()}).catch(function(){})}
   onAuthStateChanged(auth,function(u){
     S.authReady=true;S.user=u;clearSubs();S.chats=[];S.all=[];S.mine=null;S.favs=[];S.reports=[];S.ordB=[];S.ordS=[];S.ordA=[];
     if(u&&isAdmin()){
@@ -99,17 +121,28 @@ if(configured){
     if(u){
       sub('ordB',query(collection(db,'orders'),where('buyerUid','==',u.uid)),function(s){S.ordB=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});ordChanged()});
       sub('ordS',query(collection(db,'orders'),where('providerUid','==',u.uid)),function(s){S.ordS=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});ordChanged()});
+      sub('priv',doc(db,'private',u.uid),function(s){S.priv=s.exists()?s.data():null;if(S.view==='payout')render()},function(){});
       sub('chats',query(collection(db,'chats'),where('participants','array-contains',u.uid)),function(s){S.chats=s.docs.map(function(d){return Object.assign({id:d.id},d.data({serverTimestamps:'estimate'}))});S.chats.sort(function(a,b){return ms(b.updatedAt)-ms(a.updatedAt)});if(S.view==='inbox')render();paintNav();if(S.view==='service')renderRform()});
       sub('favs',doc(db,'users',u.uid),function(s){S.favs=(s.exists()&&s.data().favs)||[];refreshHearts()});
     }
     if(u&&S.view==='auth'){S.view='home';S.anim=true}
     render();
+    if(u)checkPayReturn();
   });
 }
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();S.installEvt=e;if(S.view==='account')render()});
 
+var NATIVE=!!window.Capacitor;
+var popping=false;
+window.addEventListener('popstate',function(){
+  if(unsubMsgs&&S.view==='chat'){}
+  popping=true;
+  if(S.view!=='home'){go(S.view==='chat'?'inbox':'home')}
+  popping=false;
+});
 function go(v){
   closeSheet();
+  if(!popping){try{history.pushState({v:v},'')}catch(e){}}
   if(v!=='chat'&&unsubMsgs){unsubMsgs();unsubMsgs=null}
   S.view=v;S.err='';S.photo='';S.anim=true;S.gridAnim=(v==='home'||v==='saved');S.editName=false;render();window.scrollTo(0,0);
 }
@@ -125,14 +158,14 @@ function navbar(){
   items.push(b('data-go="orders"','bag','Orders'+(oc?' '+oc:''),v==='orders'));
   items.push(b('data-go="inbox"','chat','Chats'+(n?' '+n:''),v==='inbox'||v==='chat'));
   if(isAdmin())items.push(b('data-go="admin"','admin','Admin',v==='admin'));
-  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'||v==='saved'));
+  items.push(b('data-go="account"','user','Account',v==='account'||v==='join'||v==='about'||v==='auth'||v==='pass'||v==='saved'||v==='payout'));
   return '<nav class="navbar" aria-label="Main">'+items.join('')+'</nav>';
 }
 
 /* ---------- render ---------- */
 function render(){
   if(!configured){app.innerHTML='<div class="wrap"><div class="panel"><h2>Almost ready</h2><p>This app needs its database connected. Open <b>config.js</b> on GitHub and paste your Firebase details.</p></div></div>';return}
-  if((S.view==='join'||S.view==='inbox'||S.view==='chat'||S.view==='saved'||S.view==='pass'||S.view==='orders'||S.view==='newreq')&&!S.user)S.view='auth';
+  if((S.view==='join'||S.view==='inbox'||S.view==='chat'||S.view==='saved'||S.view==='pass'||S.view==='orders'||S.view==='newreq'||S.view==='payout')&&!S.user)S.view='auth';
   if(S.view==='admin'&&!isAdmin())S.view='home';
   if(S.view==='service'&&!S.svcId)S.view='home';
   var v=S.view,h='<div class="wrap'+(S.anim?' enter':'')+'">';S.anim=false;
@@ -147,6 +180,7 @@ function render(){
   else if(v==='about')h+=aboutView();
   else if(v==='pass')h+=passView();
   else if(v==='orders')h+=ordersView();
+  else if(v==='payout')h+=payoutView();
   else if(v==='requests')h+=requestsView();
   else if(v==='newreq')h+=newReqView();
   else if(v==='admin')h+=adminView();
@@ -360,6 +394,7 @@ function accountView(){
   var head=S.editName?'<div class="form"><label class="full">Your name<input id="n_name" maxlength="40" value="'+esc(S.user.displayName||'')+'"></label><div class="full"><button class="btn" id="saveName" type="button">Save</button> <button class="btn ghost" id="cancelName" type="button">Cancel</button></div></div>':'<div class="prof"><span class="avatar">'+esc(initials(nm))+'</span><div><b>'+esc(nm)+'</b><br><small class="cnt">'+esc(S.user.email)+'</small></div></div>';
   return '<h2 class="ptitle">Account</h2><div class="panel">'+head+'</div>'+
    li('svc',me?'My service':'Offer your service',me?('Status: '+(st==='approved'?'Live':st==='pending'?'Waiting for approval':'Removed')):'Free to join','data-go="join"')+
+   (myService()&&payOn()?li('doc','Payout account',S.priv?('Paid to '+esc(S.priv.accountName)+' ending '+esc(S.priv.last4)):'Add your bank to get paid in the app','data-go="payout"'):'')+
    li('saved','Saved services',S.favs.length+' saved','data-go="saved"')+
    li('edit','Edit my name','','id="editName"')+
    li('lock','Change password','Use your current password','data-go="pass"')+
@@ -458,24 +493,32 @@ async function sendMsg(){
   }catch(e){inp.value=txt;toast('Message not sent. Check your connection.')}
 }
 
+/* ---------- payout ---------- */
+function payoutView(){
+  if(!S.banks&&payOn()){api('/banks').then(function(j){S.banks=j.banks||[];if(S.view==='payout')render()}).catch(function(){S.banks=[];if(S.view==='payout')render()})}
+  var opts=(S.banks||[]).map(function(x){return '<option value="'+esc(x.code)+'">'+esc(x.name)+'</option>'}).join('');
+  var cur=S.priv?'<div class="note">Saved: <b>'+esc(S.priv.accountName)+'</b>, account ending '+esc(S.priv.last4)+'. Send new details below to change it.</div>':'';
+  return '<div class="back"><button class="btn ghost small" data-go="account" type="button">'+svg(IC.back,16)+'Account</button></div><div class="panel"><h2>Payout account</h2><p class="note">When a customer pays in the app, the money goes straight to this bank account. Monetra keeps its percentage automatically. Use your own account.</p>'+cur+
+   '<div class="form"><label class="full">Your bank<select id="b_bank" aria-label="Your bank">'+(S.banks?'<option value="">Choose your bank</option>'+opts:'<option value="">Loading banks...</option>')+'</select></label><label class="full">Account number (10 digits)<input id="b_acct" inputmode="numeric" maxlength="10" autocomplete="off"></label><div class="full err" id="err" role="alert"></div><div class="full"><button class="btn" id="payoutGo" type="button">Save payout account</button></div></div></div>';
+}
 /* ---------- orders ---------- */
 function orderCard(o,sell){
   var other=sell?o.buyerName:o.providerName,acts='';
   var b=function(a,l,cls){return '<button class="btn '+(cls||'')+' small" type="button" data-oact="'+a+'" data-oid="'+esc(o.id)+'">'+l+'</button>'};
   if(sell){if(o.status==='requested')acts=b('accepted','Accept')+b('declined','Decline','danger');else if(o.status==='accepted')acts=b('delivered','Mark delivered')}
-  else{if(o.status==='requested'||o.status==='accepted')acts=b('cancelled','Cancel','ghost');else if(o.status==='delivered')acts=b('completed',S.confirm===o.id?'Tap again to confirm':'Confirm and complete');else if(o.status==='completed')acts='<button class="btn ghost small" type="button" data-svc="'+esc(o.serviceId)+'">Leave a review</button>'}
+  else{if(o.status==='requested'||o.status==='accepted')acts=b('cancelled','Cancel','ghost');else if(o.status==='delivered'){var sv=findSvc(o.serviceId);acts=(payOn()&&sv&&sv.payoutReady?'<button class="btn small" type="button" data-pay="'+esc(o.id)+'">Pay '+naira(o.price)+' in app</button>':'')+b('completed',S.confirm===o.id?'Tap again to confirm':'I paid cash','ghost')}else if(o.status==='completed')acts='<button class="btn ghost small" type="button" data-svc="'+esc(o.serviceId)+'">Leave a review</button>'}
   var cls=o.status==='completed'?'ok':(o.status==='cancelled'||o.status==='declined')?'bad':'';
-  return '<div class="oc"><div class="och"><b>'+esc(o.serviceTitle)+'</b><span class="pill '+cls+'">'+OST[o.status]+'</span></div><div class="meta">'+esc(o.pkgName)+' \u00B7 '+naira(o.price)+(o.days?' \u00B7 '+o.days+(o.days==1?' day':' days'):'')+'</div><div class="meta">'+(sell?'Customer: ':'Provider: ')+esc(other||'')+' \u00B7 '+ago(o.createdAt)+'</div>'+(o.note?'<p class="ddesc">'+esc(o.note)+'</p>':'')+'<div class="acts">'+acts+'<button class="btn ghost small" type="button" data-open="'+esc(o.providerUid+'_'+o.buyerUid)+'">Chat</button></div></div>';
+  return '<div class="oc"><div class="och"><b>'+esc(o.serviceTitle)+'</b><span class="pill '+cls+'">'+(o.paid?'Paid in app':OST[o.status])+'</span></div><div class="meta">'+esc(o.pkgName)+' \u00B7 '+naira(o.price)+(o.days?' \u00B7 '+o.days+(o.days==1?' day':' days'):'')+'</div><div class="meta">'+(sell?'Customer: ':'Provider: ')+esc(other||'')+' \u00B7 '+ago(o.createdAt)+'</div>'+(o.note?'<p class="ddesc">'+esc(o.note)+'</p>':'')+'<div class="acts">'+acts+'<button class="btn ghost small" type="button" data-open="'+esc(o.providerUid+'_'+o.buyerUid)+'">Chat</button></div></div>';
 }
 function ordersView(){
   var me=S.user.uid,all=allOrders(),buy=all.filter(function(o){return o.buyerUid===me}),sell=all.filter(function(o){return o.providerUid===me});
   var sl=S.otab==='sell',list=sl?sell:buy,stats='';
   if(sl){
-    var done=sell.filter(function(o){return o.status==='completed'}),tot=done.reduce(function(a,o){return a+(Number(o.price)||0)},0),fee=done.reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
-    stats='<div class="stats"><div><b>'+done.length+'</b><small>Jobs done</small></div><div><b>'+naira(tot)+'</b><small>Earned</small></div><div><b>'+naira(fee)+'</b><small>Monetra share</small></div></div><div class="note">Monetra share is the percentage you agreed to on completed jobs. Contact us to pay it.</div>';
+    var done=sell.filter(function(o){return o.status==='completed'}),tot=done.reduce(function(a,o){return a+(Number(o.price)||0)},0),fee=done.filter(function(o){return !o.paid}).reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
+    stats='<div class="stats"><div><b>'+done.length+'</b><small>Jobs done</small></div><div><b>'+naira(tot)+'</b><small>Earned</small></div><div><b>'+naira(fee)+'</b><small>Share to pay</small></div></div><div class="note">Share to pay is the percentage you agreed to on jobs paid in cash. Jobs paid in the app are split automatically.</div>';
   }
   var empty=sl?(myService()?'No orders yet. Share your service to get customers.':'Offer your service to receive orders. It is free.'):'No orders yet. Open a service and tap Order now.';
-  return '<h2 class="ptitle">Orders</h2><div class="tabs"><button class="chip" data-otab="buy" aria-pressed="'+!sl+'" type="button">Buying ('+buy.length+')</button><button class="chip" data-otab="sell" aria-pressed="'+sl+'" type="button">Selling ('+sell.length+')</button></div>'+stats+(list.map(function(o){return orderCard(o,sl)}).join('')||'<div class="empty">'+empty+'</div>');
+  return '<h2 class="ptitle">Orders</h2>'+(S.payMode==='test'?'<div class="note" style="color:var(--danger)">Payments are in TEST mode. No real money moves.</div>':'')+'<div class="tabs"><button class="chip" data-otab="buy" aria-pressed="'+!sl+'" type="button">Buying ('+buy.length+')</button><button class="chip" data-otab="sell" aria-pressed="'+sl+'" type="button">Selling ('+sell.length+')</button></div>'+stats+(list.map(function(o){return orderCard(o,sl)}).join('')||'<div class="empty">'+empty+'</div>');
 }
 /* ---------- jobs board ---------- */
 function reqCard(r){
@@ -530,8 +573,8 @@ function renderAdminLists(){
   var el=document.getElementById('adm_rep');if(el)el.innerHTML=open.map(function(r){return row(esc(r.serviceTitle||'Service'),esc(r.reason)+(r.text?' · '+esc(r.text):''),'<button class="btn ghost small" type="button" data-rp="view" data-id="'+esc(r.serviceId)+'">View</button><button class="btn danger small" type="button" data-rp="remove" data-id="'+esc(r.serviceId)+'" data-rid="'+esc(r.id)+'">Remove service</button><button class="btn ghost small" type="button" data-rp="close" data-rid="'+esc(r.id)+'">Dismiss</button>')}).join('')||E('No open reports.');
   el=document.getElementById('adm_p');if(el)el.innerHTML=p.map(function(x){return row(esc(x.title),esc(x.name)+' · '+esc(x.area),'<button class="btn small" type="button" data-act="approve" data-id="'+esc(x.id)+'">Approve</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Reject</button>')}).join('')||E('Nothing waiting.');
   el=document.getElementById('adm_l');if(el)el.innerHTML=a.map(function(x){return row(esc(x.title)+(x.verified?' '+TICK:''),esc(x.name)+' · '+esc(x.area),'<button class="btn ghost small" type="button" data-act="feat" data-id="'+esc(x.id)+'">'+(x.featured?'Unfeature':'Feature')+'</button><button class="btn ghost small" type="button" data-act="verify" data-id="'+esc(x.id)+'">'+(x.verified?'Unverify':'Verify')+'</button><button class="btn danger small" type="button" data-act="remove" data-id="'+esc(x.id)+'">Remove</button>')}).join('')||E('No live services yet.');
-  var oa=S.ordA,od=oa.filter(function(o){return o.status==='completed'}),ov2=od.reduce(function(a,o){return a+(Number(o.price)||0)},0),of=od.reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
-  el=document.getElementById('adm_ord');if(el)el.innerHTML='Total orders: '+oa.length+' \u00B7 Open: '+oa.filter(function(o){return o.status==='requested'||o.status==='accepted'||o.status==='delivered'}).length+'<br>Completed: '+od.length+' \u00B7 Value: '+naira(ov2)+'<br><b>Monetra share owed to you: '+naira(of)+'</b>';
+  var oa=S.ordA,od=oa.filter(function(o){return o.status==='completed'}),ov2=od.reduce(function(a,o){return a+(Number(o.price)||0)},0),of=od.filter(function(o){return !o.paid}).reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0),op=od.filter(function(o){return o.paid}).reduce(function(a,o){return a+Math.round((Number(o.price)||0)*(Number(o.commissionPct)||0)/100)},0);
+  el=document.getElementById('adm_ord');if(el)el.innerHTML='Total orders: '+oa.length+' \u00B7 Open: '+oa.filter(function(o){return o.status==='requested'||o.status==='accepted'||o.status==='delivered'}).length+'<br>Completed: '+od.length+' \u00B7 Value: '+naira(ov2)+'<br>Collected automatically (paid in app): '+naira(op)+'<br><b>Cash jobs, share owed to you: '+naira(of)+'</b>';
   var tv=0,tc=0;S.ads.forEach(function(x){tv+=x.views||0;tc+=x.clicks||0});
   el=document.getElementById('adm_tot');if(el)el.textContent='Total seen: '+tv+' · Total taps: '+tc;
   el=document.getElementById('adm_ads');if(el)el.innerHTML=S.ads.map(function(x){var v=x.views||0,c=x.clicks||0,r=v?Math.round(c*1000/v)/10:0;return row(esc(x.name)+' <span class="pill '+(x.active?'ok':'')+'">'+(x.active?'Live':'Paused')+'</span>',esc(x.text)+'<br>Seen '+v+' times · Tapped '+c+' times · '+r+'%','<button class="btn ghost small" type="button" data-aact="pause" data-aid="'+esc(x.id)+'">'+(x.active?'Pause':'Resume')+'</button><button class="btn danger small" type="button" data-aact="del" data-aid="'+esc(x.id)+'">'+(S.delAd===x.id?'Tap again to delete':'Delete')+'</button>')}).join('')||E('No ads yet. Add your first shop below.');
@@ -599,6 +642,14 @@ app.addEventListener('click',async function(e){
       if(d.rq==='offer'&&rr){offerRequest(rr);return}
       if(d.rq==='close'||d.rq==='del')await updateDoc(doc(db,'requests',d.rid),{status:'closed'});
     }catch(x){toast('Could not update the request.')}
+    return}
+  if(d.pay){payOrder(d.pay,t);return}
+  if(id==='payoutGo'){
+    var bk=document.getElementById('b_bank').value,ac=(document.getElementById('b_acct').value||'').replace(/\D/g,'');
+    if(!bk||ac.length!==10){setErr('Choose your bank and type the 10-digit account number.');return}
+    t.disabled=true;
+    try{var pr=await api('/payout',{bank_code:bk,account_number:ac});toast('Saved: '+pr.accountName);go('account')}
+    catch(x){setErr(x.message);t.disabled=false}
     return}
   if(id==='orderBtn'){openOrder();return}
   if(id==='reqGo'){
@@ -698,5 +749,5 @@ app.addEventListener('click',async function(e){
   paint();document.body.appendChild(el);
 })();
 
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
+if('serviceWorker' in navigator&&!NATIVE){navigator.serviceWorker.register('sw.js').catch(function(){})}
 render();
