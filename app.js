@@ -373,7 +373,9 @@ async function sendReport(){
 async function shareApp(){
   var apk=(CONFIG&&CONFIG.inviteApk)||'https://github.com/ahmadmamaniadam012-cloud/monetra/releases/latest';
   var web=(CONFIG&&CONFIG.inviteWeb)||'https://ahmadmamaniadam012-cloud.github.io/monetra/';
-  var text='Find any service in Nigeria on Monetra. Free to use.\nAndroid app: '+apk+'\niPhone or browser: '+web;
+  var text='Monetra: find any service across Nigeria, or offer yours for free.\n\nAndroid app: '+apk+'\niPhone or browser: '+web;
+  var P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Share;
+  if(P&&P.share){try{await P.share({title:'Monetra',text:text,dialogTitle:'Invite friends'})}catch(e){}return}
   if(navigator.share){try{await navigator.share({title:'Monetra',text:text})}catch(e){}return}
   try{await navigator.clipboard.writeText(text);toast('Invite copied. Paste it in WhatsApp.')}catch(e){toast('Could not copy. Try again.')}
 }

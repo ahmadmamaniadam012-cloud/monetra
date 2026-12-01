@@ -9,5 +9,8 @@ export const CONFIG = {
   // The email you use to sign in as the boss (admin) of the app:
   adminEmail: "ahmadmamani405@gmail.com",
   // The address of your payment server (set this after you deploy it). Leave empty to keep payments off:
-  payApi: ""
+  payApi: "",
+  // Links used by Invite friends. Change these if your GitHub name changes:
+  inviteApk: "https://github.com/ahmadmamaniadam012-cloud/monetra/releases/latest",
+  inviteWeb: "https://ahmadmamaniadam012-cloud.github.io/monetra/"
 };
