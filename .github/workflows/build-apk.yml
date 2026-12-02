@@ -28,8 +28,9 @@ jobs:
       - name: Create Android project
         run: |
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6
           npx cap init Monetra com.monetra.app --web-dir www
+          node -e "const f='capacitor.config.json';const c=require('./'+f);c.server={hostname:'monetra.local',androidScheme:'https'};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
           npx cap add android
           npx cap sync android
       - name: Icon and splash
