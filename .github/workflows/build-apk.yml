@@ -28,9 +28,9 @@ jobs:
       - name: Create Android project
         run: |
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/status-bar@6
           npx cap init Monetra com.monetra.app --web-dir www
-          node -e "const f='capacitor.config.json';const c=require('./'+f);c.server={hostname:'monetra.local',androidScheme:'https'};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
+          node -e "const f='capacitor.config.json';const c=require('./'+f);c.server={hostname:'monetra.local',androidScheme:'https'};c.plugins={StatusBar:{backgroundColor:'#0F5C3A',style:'DARK',overlaysWebView:false}};require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
           npx cap add android
           npx cap sync android
       - name: Icon and splash
@@ -57,7 +57,8 @@ jobs:
         run: |
           echo "$KEYSTORE_B64" | base64 -d > monetra.p12
           BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
-          UNS=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          UNS=$(ls android/android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          if [ -z "$UNS" ]; then UNS=$(ls android/app/build/outputs/apk/release/*.apk | head -1); fi
           $BT/zipalign -p 4 "$UNS" aligned.apk
           $BT/apksigner sign --ks monetra.p12 --ks-pass env:KEY_PASS --key-pass env:KEY_PASS --out Monetra.apk aligned.apk
       - name: Publish download
