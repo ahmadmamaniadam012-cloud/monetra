@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile,sendPasswordResetEmail,reauthenticateWithCredential,EmailAuthProvider,updatePassword,deleteUser} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,collectionGroup,doc,setDoc,updateDoc,deleteDoc,getDoc,query,where,onSnapshot,serverTimestamp,addDoc,orderBy,increment,arrayUnion,arrayRemove,Timestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,collectionGroup,doc,setDoc,updateDoc,deleteDoc,getDoc,query,where,onSnapshot,serverTimestamp,addDoc,orderBy,limit,increment,arrayUnion,arrayRemove,Timestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {CONFIG} from "./config.js";
 
 (function(){var sp=document.getElementById('splash');if(!sp)return;try{if(sessionStorage.getItem('splash')==='1'){sp.remove();return}sessionStorage.setItem('splash','1')}catch(e){}})();
@@ -83,6 +83,30 @@ function dateStr(t){try{return new Date(ms(t)).toLocaleDateString('en-GB',{day:'
 function monthYear(t){try{return new Date(ms(t)).toLocaleDateString('en-GB',{month:'short',year:'numeric'})}catch(e){return ''}}
 function timeStr(t){try{return new Date(ms(t)).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
 function ago(t){var s=Math.max(0,(Date.now()-ms(t))/1000);if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';return Math.floor(s/86400)+' d ago'}
+
+/* ---------- lively helpers (colours, emojis, empty states, confetti) ---------- */
+var AVC=[['#0F5C3A','#2FA36B'],['#C2410C','#F59E0B'],['#1D4ED8','#38BDF8'],['#9D174D','#F472B6'],['#6D28D9','#A78BFA'],['#0F766E','#2DD4BF'],['#B91C1C','#FB7185'],['#4D7C0F','#A3E635']];
+function avStyle(name){var h=0,s=String(name||'?');for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;var c=AVC[h%AVC.length];return 'background:linear-gradient(135deg,'+c[0]+','+c[1]+');color:#fff'}
+var CATEMO={'All':'🌍','Phones & Gadgets':'📱','Fashion & Tailoring':'👗','Food':'🍲','Home & Repairs':'🛠️','Beauty':'💄','Tutoring':'📚','Transport & Delivery':'🛵','Other':'✨'};
+var CATSHORT={'All':'All','Phones & Gadgets':'Phones','Fashion & Tailoring':'Fashion','Food':'Food','Home & Repairs':'Repairs','Beauty':'Beauty','Tutoring':'Tutors','Transport & Delivery':'Delivery','Other':'More'};
+function emptyBox(emo,title,text,cta,go){return '<div class="emptyx"><div class="eb" aria-hidden="true">'+emo+'</div><b>'+title+'</b><p>'+text+'</p>'+(cta?'<button class="btn" type="button" data-go="'+go+'" data-root="1">'+cta+'</button>':'')+'</div>'}
+function greet(){var h=new Date().getHours();return h<12?'Good morning':(h<17?'Good afternoon':'Good evening')}
+function confetti(n){
+  try{if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return}catch(e){}
+  var box=document.createElement('div');box.className='cfbox';box.setAttribute('aria-hidden','true');
+  var cols=['#F5B72A','#2FBF71','#FF6B6B','#4DABF7','#B197FC','#FFD43B'],k=n||44,h='';
+  for(var i=0;i<k;i++){var w=6+Math.random()*6;h+='<i style="left:'+(Math.random()*100).toFixed(1)+'%;background:'+cols[i%cols.length]+';width:'+w.toFixed(1)+'px;height:'+(w*1.6).toFixed(1)+'px;animation-duration:'+(1.5+Math.random()*1.5).toFixed(2)+'s;animation-delay:'+(Math.random()*.4).toFixed(2)+'s;--r:'+(Math.floor(Math.random()*720)-360)+'deg"></i>'}
+  box.innerHTML=h;document.body.appendChild(box);setTimeout(function(){box.remove()},3800);
+}
+var CU={};
+function countUp(){
+  document.querySelectorAll('[data-count]').forEach(function(el){
+    var to=Number(el.dataset.count)||0,key=el.dataset.k||'x';
+    if(CU[key]===to||to<=0){el.textContent=to;CU[key]=to;return}
+    CU[key]=to;var t0=performance.now();
+    (function step(t){var p=Math.min(1,(t-t0)/800);el.textContent=Math.round(to*(1-Math.pow(1-p,3)));if(p<1&&el.isConnected)requestAnimationFrame(step)})(t0);
+  });
+}
 
 /* ---------- ratings and seller levels ---------- */
 function computeStats(){
@@ -244,12 +268,12 @@ function backBtn(label){return '<div class="back"><button class="btn ghost small
 /* ---------- bottom bar ---------- */
 function navbar(){
   var v=S.view,n=unreadCount(),items=[];
-  function b(k,icon,label,on){return '<button class="nav'+(on?' on':'')+'" type="button" data-go="'+k+'" data-root="1">'+svg(IC[icon],22)+'<span class="nl">'+label+'</span></button>'}
+  function b(k,icon,label,on,cnt){return '<button class="nav'+(on?' on':'')+'" type="button" data-go="'+k+'" data-root="1"'+(cnt?' aria-label="'+label+', '+cnt+' new"':'')+'><span class="ni">'+svg(IC[icon],22)+(cnt?'<span class="nb">'+cnt+'</span>':'')+'</span><span class="nl">'+label+'</span></button>'}
   items.push(b('home','home','Home',v==='home'||v==='service'||v==='seller'));
   items.push(b('requests','jobs','Jobs',v==='requests'||v==='newreq'));
   var oc=needCount();
-  items.push(b('orders','bag','Orders'+(oc?' '+oc:''),v==='orders'||v==='order'));
-  items.push(b('inbox','chat','Chats'+(n?' '+n:''),v==='inbox'||v==='chat'));
+  items.push(b('orders','bag','Orders',v==='orders'||v==='order',oc));
+  items.push(b('inbox','chat','Chats',v==='inbox'||v==='chat',n));
   if(isAdmin())items.push(b('admin','admin','Admin',v==='admin'));
   items.push(b('account','user','Account',['account','mygigs','gig','profedit','about','auth','pass','saved','payout','faq'].indexOf(v)>-1));
   return '<nav class="navbar" aria-label="Main">'+items.join('')+'</nav>';
@@ -266,6 +290,7 @@ function render(){
   var V={home:homeView,service:serviceView,seller:sellerView,auth:authView,mygigs:myGigsView,gig:gigView,inbox:inboxView,chat:chatView,saved:savedView,account:accountView,profedit:profEditView,about:aboutView,pass:passView,faq:faqView,orders:ordersView,order:orderView,payout:payoutView,requests:requestsView,newreq:newReqView,admin:adminView};
   h+=(V[v]||homeView)();
   app.innerHTML=h+'</div>'+navbar();
+  document.body.classList.toggle('inchat',v==='chat');
   if(v==='home'){renderChips();renderGrid();renderAd()}
   if(v==='service'){paintGallery();renderRevs();renderMore();renderSellerBox();renderPkg()}
   if(v==='saved')renderSaved();
@@ -292,19 +317,28 @@ function confirmSheet(title,msg,label,fn,danger){
 
 /* ---------- home ---------- */
 function fltCount(){var f=S.flt;return (f.min||f.max?1:0)+(f.days?1:0)+(f.r4?1:0)+(f.ver?1:0)}
+function homeStats(){
+  var src=S.approved.filter(function(x){return !x.paused}),own={};
+  src.forEach(function(l){own[owner(l)]=1});
+  return {n:src.length,s:Object.keys(own).length,r:S.reviews.length};
+}
 function homeView(){
   var ao='<option value="All">All Nigeria</option>'+STATES.map(function(a){return '<option'+(S.state===a?' selected':'')+'>'+esc(a)+'</option>'}).join('');
   var so=[['feat','Best match'],['top','Top rated'],['new','Newest'],['price','Lowest price']].map(function(x){return '<option value="'+x[0]+'"'+(S.sort===x[0]?' selected':'')+'>'+x[1]+'</option>'}).join('');
-  var fc=fltCount();
-  return '<header class="hero"><div class="brandrow"><span class="logo">M</span><b>Monetra</b></div><h1>Find any service in Nigeria.</h1><p>Tailors, repairers, tutors, riders and more. Compare packages, read reviews, then order inside the app.</p>'+
-   '<div class="heroact"><button class="btn pop" data-go="gig" data-new="1" type="button">Start selling</button><span class="sticker">100% free</span></div></header>'+
-   '<div class="search"><input id="q" type="search" placeholder="Search: tailor, phone repair, delivery..." aria-label="Search services" autocomplete="off" value="'+esc(S.q)+'"></div>'+
-   '<div class="chips" id="chips" role="group" aria-label="Categories"></div>'+
+  var fc=fltCount(),first=S.user?String(myName()).split(' ')[0]:'',st=homeStats();
+  var tk=CATS.map(function(c){return '<span>'+CATEMO[c]+' '+esc(c)+'</span>'}).join('');
+  return '<header class="hero"><span class="fl f1" aria-hidden="true">🛵</span><span class="fl f2" aria-hidden="true">✂️</span><span class="fl f3" aria-hidden="true">📱</span>'+
+   '<div class="brandrow"><span class="logo">M</span><b>Monetra</b></div><div class="hi">'+greet()+(first?', '+esc(first):'')+' 👋</div><h1>Find any service in Nigeria.</h1><p>Tailors, repairers, tutors, riders and more. Compare packages, read reviews, then order inside the app.</p>'+
+   '<div class="heroact"><button class="btn pop" data-go="gig" data-new="1" type="button">Start selling</button><span class="sticker">100% free</span></div>'+
+   (st.n?'<div class="hstats"><div class="hs"><b data-count="'+st.n+'" data-k="svc">'+st.n+'</b><small>services</small></div><div class="hs"><b data-count="'+st.s+'" data-k="sel">'+st.s+'</b><small>sellers</small></div><div class="hs"><b data-count="'+st.r+'" data-k="rev">'+st.r+'</b><small>reviews</small></div></div>':'')+'</header>'+
+   '<div class="ticker" aria-hidden="true"><div class="tk">'+tk+tk+'</div></div>'+
+   '<div class="search"><span class="si">'+svg(IC.find,18)+'</span><input id="q" type="search" placeholder="Search: tailor, phone repair, delivery..." aria-label="Search services" autocomplete="off" value="'+esc(S.q)+'"></div>'+
+   '<div class="cats" id="chips" role="group" aria-label="Categories"></div>'+
    '<div class="filters"><select id="f_state" aria-label="State">'+ao+'</select><select id="f_sort" aria-label="Sort">'+so+'</select><button class="fbtn'+(fc?' on':'')+'" id="fltBtn" type="button">'+svg(IC.filter,16)+'Filters'+(fc?' · '+fc:'')+'</button></div>'+
-   '<div id="ad"></div><div class="count" id="count" aria-live="polite"></div><div class="grid" id="grid"></div>'+
+   '<div id="ad"></div><div id="rows"></div><div class="count" id="count" aria-live="polite"></div><div class="grid" id="grid"></div>'+
    '<footer><span>Meet in a public place and check the work before you pay.</span></footer>';
 }
-function renderChips(){var el=document.getElementById('chips');if(!el)return;el.innerHTML=['All'].concat(CATS).map(function(c){return '<button type="button" class="chip" style="--c:'+(c==='All'?'var(--surface)':tileColor(c))+'" data-cat="'+esc(c)+'" aria-pressed="'+(c===S.cat)+'">'+(c==='All'?'':ci(c,16))+esc(c)+'</button>'}).join('')}
+function renderChips(){var el=document.getElementById('chips');if(!el)return;el.innerHTML=['All'].concat(CATS).map(function(c){return '<button type="button" class="cat" data-cat="'+esc(c)+'" aria-pressed="'+(c===S.cat)+'" aria-label="'+esc(c)+'"><span class="ce" style="--c:'+(c==='All'?'var(--t1)':tileColor(c))+'">'+CATEMO[c]+'</span><span class="cl">'+esc(CATSHORT[c])+'</span></button>'}).join('')}
 function renderAd(){
   var el=document.getElementById('ad');if(!el)return;
   var list=S.ads.filter(function(a){return a.active}).slice(0,3);
@@ -351,16 +385,36 @@ function cardHtml(l,i){
   var media=img?'<img src="'+esc(img)+'" alt="" loading="lazy">':'<span class="ti">'+ci(l.cat,64)+'</span>';
   return '<article class="card'+(i>=0?' rise':'')+'"'+(i>=0?' style="--i:'+Math.min(i,8)+'"':'')+' data-svc="'+esc(l.id)+'" tabindex="0" role="button" aria-label="'+esc(l.title)+'">'+
    '<div class="tile" style="background:'+tileColor(l.cat)+'">'+(l.featured?'<span class="badge">Featured</span>':'')+'<button class="heart'+(fav?' on':'')+'" type="button" data-fav="'+esc(l.id)+'" aria-label="Save this service">'+heartSvg(fav)+'</button>'+media+'</div>'+
-   '<div class="cbody"><button class="sl" type="button" data-seller="'+esc(ow)+'"><span class="av">'+esc(initials(l.name))+'</span><span class="sln">'+esc(l.name)+'</span>'+(l.verified?'<span class="vf">'+TICK+'</span>':'')+(lv?'<span class="lv lv'+lv+'">'+LV[lv]+'</span>':'')+'</button>'+
+   '<div class="cbody"><button class="sl" type="button" data-seller="'+esc(ow)+'"><span class="av" style="'+avStyle(l.name)+'">'+esc(initials(l.name))+'</span><span class="sln">'+esc(l.name)+'</span>'+(l.verified?'<span class="vf">'+TICK+'</span>':'')+(lv?'<span class="lv lv'+lv+'">'+LV[lv]+'</span>':'')+'</button>'+
    '<h3>'+esc(l.title)+'</h3><div class="meta">'+ratingHtml(r)+' · '+esc(l.area?l.area+', ':'')+esc(svcState(l))+'</div><div class="price">'+(l.price?'From '+naira(l.price):'Ask price')+'</div></div></article>';
+}
+function hrow(title,sub,body){return '<section class="hsec"><div class="hh"><h2>'+title+'</h2>'+(sub?'<small>'+sub+'</small>':'')+'</div><div class="hr">'+body+'</div></section>'}
+function renderRows(){
+  var el=document.getElementById('rows');if(!el)return;
+  var filt=S.q.trim()||S.cat!=='All'||S.state!=='All'||fltCount();
+  var src=S.approved.filter(function(x){return !x.paused});
+  if(!S.loaded||filt||src.length<4){el.innerHTML='';return}
+  function score(l){var r=rstat(l.id);return (l.featured?5:0)+(l.verified?1:0)+r.avg*1.2+Math.min(r.n,10)*.4+levelOf(owner(l))}
+  var trend=src.slice().sort(function(a,b){return score(b)-score(a)}).slice(0,6),ids={};
+  trend.forEach(function(l){ids[l.id]=1});
+  var fresh=src.filter(function(l){return !ids[l.id]}).sort(function(a,b){return ms(b.createdAt)-ms(a.createdAt)}).slice(0,6);
+  var seen={},sel=[];
+  src.slice().sort(function(a,b){return score(b)-score(a)}).forEach(function(l){var u=owner(l);if(!seen[u]){seen[u]=1;sel.push(l)}});
+  var h=hrow('🔥 Trending now','Most loved',trend.map(function(l){return cardHtml(l,-1)}).join(''));
+  if(fresh.length>=2)h+=hrow('✨ Just added','Fresh gigs',fresh.map(function(l){return cardHtml(l,-1)}).join(''));
+  if(sel.length>=3)h+=hrow('🏅 Sellers to know','Tap to visit',sel.slice(0,8).map(function(l){
+    var u=owner(l),p=profOf(u),ss=sstat(u),lv=levelOf(u);
+    return '<button type="button" class="sc" data-seller="'+esc(u)+'"><span class="avatar" style="'+avStyle(l.name)+'">'+(p&&p.photo?'<img src="'+esc(p.photo)+'" alt="">':esc(initials(l.name)))+'</span><b>'+esc(l.name)+'</b><small>'+(ss.n?'★ '+ss.avg.toFixed(1)+' ('+ss.n+')':'New seller')+'</small>'+(lv?'<span class="lv lv'+lv+'">'+LV[lv]+'</span>':'')+'</button>'}).join(''));
+  el.innerHTML=h;
 }
 function renderGrid(){
   var g=document.getElementById('grid');if(!g)return;var cnt=document.getElementById('count');
   if(!S.loaded){g.innerHTML='<div class="card sk"></div><div class="card sk"></div><div class="card sk"></div><div class="card sk"></div>';cnt.textContent='Loading...';return}
-  if(S.loadErr&&!S.approved.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">Could not load services. Check your data connection and refresh.</div>';cnt.textContent='';return}
+  if(S.loadErr&&!S.approved.length){g.innerHTML=emptyBox('📡','Could not load services','Check your data connection and refresh.');cnt.textContent='';return}
   var list=listFiltered(S.approved),filt=S.q.trim()||S.cat!=='All'||S.state!=='All'||fltCount();
-  cnt.textContent=list.length+(list.length===1?' service':' services')+(filt?' found':' available');
-  if(!list.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">'+(S.approved.length?'Nothing matches. Try a shorter word, another state or clear the filters.':'No services yet. Be the first. It is free to join.')+'</div>';return}
+  renderRows();countUp();
+  cnt.innerHTML='<b>'+(filt?'🔎 Results':'🛍️ All services')+'</b> <span>'+list.length+(list.length===1?' service':' services')+(filt?' found':' available')+'</span>';
+  if(!list.length){g.innerHTML=S.approved.length?emptyBox('🔎','Nothing found','Try a shorter word, another state or clear the filters.'):emptyBox('🚀','No services yet','Be the first. It is free to join.','Start selling','gig');return}
   var anim=S.gridAnim;S.gridAnim=false;
   g.innerHTML=list.map(function(l,i){return cardHtml(l,anim?i:-1)}).join('');
 }
@@ -388,7 +442,7 @@ function savedView(){return '<div class="back"><button class="btn ghost small" d
 function renderSaved(){
   var g=document.getElementById('sgrid');if(!g)return;
   var list=S.approved.filter(function(x){return S.favs.indexOf(x.id)>-1});
-  if(!list.length){g.innerHTML='<div class="empty" style="grid-column:1/-1">Nothing saved yet. Tap the heart on any service to keep it here.</div>';return}
+  if(!list.length){g.innerHTML=emptyBox('💚','Nothing saved yet','Tap the heart on any service to keep it here.','Browse services','home');return}
   var anim=S.gridAnim;S.gridAnim=false;
   g.innerHTML=list.map(function(l,i){return cardHtml(l,anim?i:-1)}).join('');
 }
@@ -401,11 +455,12 @@ async function toggleFav(id){
   if(!S.user){S.tab='in';go('auth');return}
   var on=S.favs.indexOf(id)>-1;
   S.favs=on?S.favs.filter(function(x){return x!==id}):S.favs.concat([id]);refreshHearts();
+  if(!on)document.querySelectorAll('[data-fav="'+id+'"]').forEach(function(b){b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop')});
   try{await setDoc(doc(db,'users',S.user.uid),{favs:on?arrayRemove(id):arrayUnion(id)},{merge:true})}catch(e){toast('Could not save. Try again.')}
 }
 
 /* ---------- helpers for people ---------- */
-function avatarHtml(name,photo,cls){return '<span class="avatar'+(cls?' '+cls:'')+'">'+(photo?'<img src="'+esc(photo)+'" alt="">':esc(initials(name)))+'</span>'}
+function avatarHtml(name,photo,cls){return '<span class="avatar'+(cls?' '+cls:'')+'"'+(photo?'':' style="'+avStyle(name)+'"')+'>'+(photo?'<img src="'+esc(photo)+'" alt="">':esc(initials(name)))+'</span>'}
 function commissionPct(){var c=Number(S.settings.commission);return isNaN(c)?7:c}
 function profOf(uid){return (S.user&&uid===S.user.uid&&S.prof)||S.profs[uid]||null}
 
@@ -508,7 +563,7 @@ function openOrder(){
     try{
       try{await setDoc(doc(db,'chats',ow+'_'+me),{providerUid:ow,buyerUid:me,participants:[ow,me],providerName:l.name,buyerName:bn,serviceTitle:l.title},{merge:true})}catch(x){}
       var ref=await addDoc(collection(db,'orders'),{serviceId:l.id,providerUid:ow,buyerUid:me,participants:[ow,me],providerName:l.name,buyerName:bn,serviceTitle:l.title,pkgName:p.name,price:p.price,days:p.days||0,revLimit:Math.max(0,Math.min(5,parseInt(rv,10)||0)),revisions:0,note:(document.getElementById('o_note').value||'').trim().slice(0,300),status:'requested',commissionPct:commissionPct(),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-      closeSheet();S.oid=ref.id;S.otab='buy';toast('Order sent. The seller will reply.');go('order');
+      closeSheet();S.oid=ref.id;S.otab='buy';toast('Order sent! 🎉 The seller will reply.');confetti(36);go('order');
     }catch(x){var er=document.getElementById('oerr');if(er)er.textContent='Could not send the order. Check your connection and try again.';b.disabled=false}
   });
 }
@@ -572,7 +627,7 @@ function accountView(){
   if(!S.user)return '<h2 class="ptitle">Account</h2><div class="panel"><h2>Join Monetra</h2><p class="note">Sign in to order, chat with sellers, save services, leave reviews and sell your own services for free.</p><div class="actions"><button class="btn" type="button" data-authtab="in">Sign in</button><button class="btn ghost" type="button" data-authtab="up">Create account</button></div></div>'+common;
   var gigs=myGigs(),live=myLive().length,nm=myName(),p=S.prof||{};
   var head=S.editName?'<div class="form"><label class="full">Your name<input id="n_name" maxlength="40" value="'+esc(nm)+'"></label><div class="full"><button class="btn" id="saveName" type="button">Save</button> <button class="btn ghost" id="cancelName" type="button">Cancel</button></div></div>':'<div class="prof">'+avatarHtml(nm,p.photo,'lg')+'<div><b>'+esc(nm)+'</b>'+(!isAdmin()?'<br>'+lvBadge(S.user.uid):'')+'<br><small class="cnt">'+esc(S.user.email)+'</small></div></div>';
-  return '<h2 class="ptitle">Account</h2><div class="panel">'+head+(S.editName?'':'<div class="actions"><button class="btn small" type="button" data-seller="'+esc(S.user.uid)+'">View my profile</button><button class="btn ghost small" type="button" data-go="profedit">Edit profile</button></div>')+'</div>'+
+  return '<h2 class="ptitle">Account</h2><div class="panel acch">'+head+(S.editName?'':'<div class="actions"><button class="btn small" type="button" data-seller="'+esc(S.user.uid)+'">View my profile</button><button class="btn ghost small" type="button" data-go="profedit">Edit profile</button></div>')+'</div>'+
    li('svc','My gigs',S.mineList===null?'Loading...':(gigs.length?gigs.length+(gigs.length===1?' gig':' gigs')+' · '+live+' live':'Sell your skills. It is free'),'data-go="mygigs"')+
    li('bag','My orders','Orders you bought and sold','data-go="orders" data-root="1"')+
    (gigs.length&&payOn()?li('doc','Payout account',S.priv?('Paid to '+esc(S.priv.accountName)+' ending '+esc(S.priv.last4)):'Add your bank to get paid in the app','data-go="payout"'):'')+
@@ -697,7 +752,7 @@ function myGigsView(){
   var gs=S.mineList;
   var head=backBtn('Account').replace('data-back="1"','data-go="account"')+'<h2 class="ptitle">My gigs</h2><p class="note">A gig is one service you sell. You can have many gigs, each with up to 3 packages and 3 photos.</p><div class="actions"><button class="btn pop" type="button" data-go="gig" data-new="1">'+svg(IC.plus,16)+'Create a new gig</button></div>';
   if(gs===null)return head+'<div class="empty">Loading your gigs...</div>';
-  if(!gs.length)return head+'<div class="empty">You have no gigs yet. Create your first gig. It is free.</div>';
+  if(!gs.length)return head+emptyBox('🛍️','No gigs yet','Create your first gig. It is free, and customers across Nigeria can find you.','');
   gs=gs.slice().sort(function(a,b){return ms(b.createdAt)-ms(a.createdAt)});
   return head+gs.map(function(g){
     var r=rstat(g.id),img=g.thumb||g.photo;
@@ -815,7 +870,7 @@ function ordersView(){
   return '<h2 class="ptitle">Orders</h2>'+(S.payMode==='test'?'<div class="note" style="color:var(--danger)">Payments are in TEST mode. No real money moves.</div>':'')+
    '<div class="tabs"><button class="chip" data-otab="buy" aria-pressed="'+!sl+'" type="button">Buying ('+buy.length+')</button><button class="chip" data-otab="sell" aria-pressed="'+sl+'" type="button">Selling ('+sell.length+')</button></div>'+stats+
    '<div class="tabs"><button class="chip" data-ofilt="active" aria-pressed="'+act+'" type="button">Active ('+nAct+')</button><button class="chip" data-ofilt="past" aria-pressed="'+!act+'" type="button">Past ('+nPast+')</button></div>'+
-   (list.map(function(o){return orderCard(o,sl)}).join('')||'<div class="empty">'+empty+'</div>');
+   (list.map(function(o){return orderCard(o,sl)}).join('')||(sl?(myGigs().length?emptyBox('📣','No orders yet','Share your gigs to get customers.',''):emptyBox('🛍️','No orders yet','Create a gig to receive orders. It is free.','Create a gig','mygigs')):emptyBox('📦','No orders yet','Open a gig and tap Order now.','Browse services','home')));
 }
 
 /* ---------- order page ---------- */
@@ -892,7 +947,7 @@ function openReview(o){
     try{
       if(ex)await updateDoc(doc(db,'services',o.serviceId,'reviews',o.id),{rating:rate,text:text,at:serverTimestamp()});
       else await setDoc(doc(db,'services',o.serviceId,'reviews',o.id),{serviceId:o.serviceId,sellerUid:o.providerUid,orderId:o.id,reviewerUid:S.user.uid,name:myName(),rating:rate,text:text,at:serverTimestamp()});
-      closeSheet();toast('Thanks for your review.');
+      closeSheet();toast('Thanks for your review! ⭐');confetti(30);
     }catch(x){er.textContent='Could not post the review. Try again.'}
   });
 }
@@ -909,7 +964,7 @@ function orderAct(a,oid){
   if(a==='o_withdraw'){confirmSheet('Withdraw this offer?','The customer will not be able to accept it.','Withdraw',function(){setOrder(o,{status:'cancelled'})});return}
   if(a==='o_deliver'){noteSheet('Deliver the work','Tell the customer what you did. They will check it, then pay.','Message to the customer (optional)','Mark as delivered',false,function(v){return setOrder(o,{status:'delivered',deliveredAt:serverTimestamp(),deliveryNote:v.slice(0,500)},'Delivered. The customer was told.')});return}
   if(a==='o_revise'){noteSheet('Ask for changes','Say clearly what should be changed. You have '+Math.max(0,(o.revLimit==null?2:o.revLimit)-(o.revisions||0))+' change request(s) left.','What should the seller fix?','Send request',true,function(v){return setOrder(o,{status:'revision',revisionNote:v.slice(0,500),revisions:(o.revisions||0)+1},'Request sent.')});return}
-  if(a==='o_complete'){confirmSheet('Complete this order?','Only continue if you paid the seller in cash and you are happy with the work.','Yes, I paid cash',async function(){var ok=await setOrder(o,{status:'completed',completedAt:serverTimestamp()},'Order completed.');if(ok)openReview(o)},false);return}
+  if(a==='o_complete'){confirmSheet('Complete this order?','Only continue if you paid the seller in cash and you are happy with the work.','Yes, I paid cash',async function(){var ok=await setOrder(o,{status:'completed',completedAt:serverTimestamp()},'Order completed. 🎉');if(ok){confetti(40);openReview(o)}},false);return}
   if(a==='o_pay'){payOrder(oid);return}
   if(a==='o_review'){openReview(o);return}
   if(a==='o_chat'){openChatForOrder(o);return}
@@ -917,40 +972,74 @@ function orderAct(a,oid){
 }
 
 /* ---------- chats ---------- */
-function getSeen(id){try{return Number(localStorage.getItem('seen_'+id))||0}catch(e){return 0}}
-function markSeen(id){try{localStorage.setItem('seen_'+id,String(Date.now()))}catch(e){}}
+function seenKey(id){return 'seen_'+(S.user?S.user.uid:'x')+'_'+id}
+function getSeen(id){try{return Number(localStorage.getItem(seenKey(id)))||0}catch(e){return 0}}
+function markSeen(id){try{localStorage.setItem(seenKey(id),String(Date.now()))}catch(e){}}
 function isUnread(c){return !!S.user&&!!c.lastFrom&&c.lastFrom!==S.user.uid&&ms(c.updatedAt)>getSeen(c.id)}
 function unreadCount(){return S.chats.filter(isUnread).length}
 function otherName(c){return S.user&&S.user.uid===c.providerUid?(c.buyerName||'Customer'):(c.providerName||'Seller')}
+function dayKey(d){return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()}
+function chatDay(t){var d=new Date(ms(t));if(dayKey(d)===dayKey(new Date()))return 'Today';if(dayKey(d)===dayKey(new Date(Date.now()-864e5)))return 'Yesterday';return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}
+function chatWhen(t){var d=chatDay(t);return d==='Today'?timeStr(t):(d==='Yesterday'?d:new Date(ms(t)).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}
+var EMOJIS=['😀','😂','😍','🥰','😎','🤝','🙏','👍','👏','🙌','🔥','💯','🎉','❤️','💚','😊','😅','😢','😡','🤔','✅','❌','📦','🛠️','📱','💰','⏰','🚚','✂️','🍲','📚','🏠'];
+var QR_BUY=['Hello 👋','Is this still available?','What is your best price?','When can you start?','Can you send photos of your work?'];
+var QR_SELL=['Hello 👋 How can I help you?','Yes, it is available ✅','Let me send you an offer 💰','Please send details and photos 📸','Thank you! 🙏'];
+var msgsReady=false,prevN=0,prevChat='';
 function inboxView(){
-  var rows=S.chats.map(function(c){return '<button class="li" type="button" data-open="'+esc(c.id)+'"><span class="avatar">'+esc(initials(otherName(c)))+'</span><span class="lit"><b>'+esc(otherName(c))+'</b>'+(isUnread(c)?' <span class="pill ok">New</span>':'')+(c.updatedAt?' <span class="cnt">'+ago(c.updatedAt)+'</span>':'')+'<small>'+esc(c.serviceTitle||'')+(c.lastText?' · '+esc(c.lastText):'')+'</small></span>'+svg(IC.chev,18)+'</button>'}).join('');
-  return '<h2 class="ptitle">Chats</h2>'+(rows||'<div class="empty">No chats yet. Open a gig and tap Contact seller.</div>');
+  if(!S.chats.length)return '<h2 class="ptitle">Chats</h2>'+emptyBox('💬','No chats yet','Open any service and tap Contact seller to say hello.','Browse services','home');
+  var rows=S.chats.map(function(c){
+    var un=isUnread(c),nm=otherName(c),mine=!!S.user&&c.lastFrom===S.user.uid;
+    return '<button class="crow'+(un?' un':'')+'" type="button" data-open="'+esc(c.id)+'"><span class="avatar" style="'+avStyle(nm)+'">'+esc(initials(nm))+'</span><span class="cm"><span class="cr1"><b>'+esc(nm)+'</b>'+(c.updatedAt?'<time>'+esc(chatWhen(c.updatedAt))+'</time>':'')+'</span><span class="cr2">'+esc(c.serviceTitle||'')+'</span><span class="cr3">'+(c.lastText?(mine?'You: ':'')+esc(c.lastText):'<i>No messages yet</i>')+'</span></span>'+(un?'<span class="udot" role="img" aria-label="New message"></span>':'')+'</button>';
+  }).join('');
+  return '<h2 class="ptitle">Chats</h2><p class="note">Talk to sellers and customers here.</p><div class="clist">'+rows+'</div>';
 }
 function chatView(){
-  var c=S.chatMeta||S.chats.find(function(x){return x.id===S.chatId})||{},me=S.user.uid,prov=c.providerUid===me;
-  return '<div class="back"><button class="btn ghost small" data-back="1" type="button">'+svg(IC.back,16)+'Chats</button></div><div class="panel" style="margin-top:8px"><div class="prof"><span class="avatar">'+esc(initials(otherName(c)))+'</span><div><b>'+(prov?esc(otherName(c)):'<button class="linkbtn" style="padding:0;text-decoration:none;color:var(--ink)" type="button" data-seller="'+esc(c.providerUid||'')+'">'+esc(otherName(c))+'</button>')+'</b><br><small class="cnt">'+esc(c.serviceTitle||'')+'</small></div></div>'+
-   '<div id="offers"></div><div class="msgs" id="msgs" aria-live="polite"></div><div class="sendrow"><input id="m_in" maxlength="1000" placeholder="Type a message" autocomplete="off"><button class="btn" id="sendBtn" type="button">Send</button></div>'+
-   (prov&&myLive().length?'<div class="actions"><button class="btn ghost small" type="button" data-a="offer">'+svg(IC.plus,14)+'Send a custom offer</button></div>':'')+'<div class="note">Agree the price and details here. Use a custom offer or an order so everything is saved.</div></div>';
+  var c=S.chatMeta||S.chats.find(function(x){return x.id===S.chatId})||{},me=S.user.uid,prov=c.providerUid===me,nm=otherName(c);
+  var who='<span class="avatar" style="'+avStyle(nm)+'">'+esc(initials(nm))+'</span><span class="cht"><b>'+esc(nm)+'</b><small>'+esc(c.serviceTitle||'')+'</small></span>';
+  var head='<div class="chath"><button class="ib" type="button" data-back="1" aria-label="Back to chats">'+svg(IC.back,22)+'</button>'+
+   (prov?'<div class="chp">'+who+'</div>':'<button class="chp" type="button" data-seller="'+esc(c.providerUid||'')+'">'+who+'</button>')+
+   (prov&&myLive().length?'<button class="btn small pop" type="button" data-a="offer">'+svg(IC.plus,14)+'Offer</button>':'')+'</div>';
+  var qr=(prov?QR_SELL:QR_BUY).map(function(t){return '<button type="button" class="qc" data-qr="'+esc(t)+'">'+esc(t)+'</button>'}).join('');
+  var emo=EMOJIS.map(function(e){return '<button type="button" data-emo="'+e+'" aria-label="Emoji">'+e+'</button>'}).join('');
+  return '<div class="chatv">'+head+'<div id="offers"></div><div class="msgs" id="msgs" aria-live="polite"></div>'+
+   '<div class="chatf"><div class="qr" id="qr">'+qr+'</div><div class="emo" id="emo" hidden>'+emo+'</div>'+
+   '<div class="sendrow2"><button class="cbtn" type="button" id="emoBtn" aria-label="Emoji">😊</button><label class="cbtn" aria-label="Send a photo">'+svg(IC.img,22)+'<input id="m_file" type="file" accept="image/*" hidden></label>'+
+   '<input id="m_in" maxlength="1000" placeholder="Type a message..." autocomplete="off" enterkeyhint="send"><button class="sendb" id="sendBtn" type="button" aria-label="Send">'+svg('<path d="M4 12l16-8-6 16-3-7z"/><path d="M11 13l9-9"/>',20)+'</button></div></div></div>';
 }
 function renderMsgs(){
   var el=document.getElementById('msgs');if(!el)return;
-  el.innerHTML=S.msgs.length?S.msgs.map(function(m){return '<div class="b'+(S.user&&m.from===S.user.uid?' me':'')+'">'+esc(m.text)+'<span class="bt">'+esc(timeStr(m.at))+'</span></div>'}).join(''):'<div class="note">Say hello. Write what you need and the price you can pay.</div>';
-  el.scrollTop=el.scrollHeight;
+  var c=S.chatMeta||S.chats.find(function(x){return x.id===S.chatId})||{},nm=otherName(c),me=S.user&&S.user.uid,list=S.msgs;
+  var n0=(prevChat===S.chatId&&!S._firstMsgs)?prevN:list.length;S._firstMsgs=false;
+  var doc_=document.documentElement,near=(doc_.scrollHeight-window.scrollY-window.innerHeight)<180,lastMine=list.length&&list[list.length-1].from===me;
+  var out='<div class="sysnote">🔒 Agree the price here, then use an order or a custom offer so everything is saved.</div>',lastDay='';
+  if(!list.length)out+='<div class="chatempty"><div class="eb" aria-hidden="true">👋</div><b>Say hello!</b><p>Tell them what you need and when you need it. Tap a quick reply below to start.</p></div>';
+  list.forEach(function(m,i){
+    var day=chatDay(m.at);if(day!==lastDay){out+='<div class="dsep"><span>'+esc(day)+'</span></div>';lastDay=day}
+    var mine=m.from===me,pv=list[i-1],nx=list[i+1];
+    var sameP=!!pv&&pv.from===m.from&&chatDay(pv.at)===day&&ms(m.at)-ms(pv.at)<300000;
+    var sameN=!!nx&&nx.from===m.from&&chatDay(nx.at)===day&&ms(nx.at)-ms(m.at)<300000;
+    var cls='b '+(mine?'me':'them')+(sameP?' mid':' first')+(sameN?'':' last')+(i>=n0?' pop':'');
+    var body=(m.img?'<img class="mi" src="'+esc(m.img)+'" alt="Photo" data-zoom="1">':'')+((m.img&&m.text==='📷 Photo')?'':'<span class="mt">'+esc(m.text)+'</span>');
+    out+='<div class="mrow '+(mine?'me':'them')+'">'+(mine?'':'<span class="mav'+(sameN?' ghost':'')+'" style="'+avStyle(nm)+'" aria-hidden="true">'+esc(initials(nm))+'</span>')+'<div class="'+cls+'">'+body+'<span class="bt">'+esc(timeStr(m.at))+'</span></div></div>';
+  });
+  el.innerHTML=out;prevN=list.length;prevChat=S.chatId;
+  if(near||lastMine||n0===list.length&&!window._chatScrolled){window._chatScrolled=true;requestAnimationFrame(function(){window.scrollTo(0,document.documentElement.scrollHeight)})}
 }
 function renderOffers(){
   var el=document.getElementById('offers');if(!el||!S.chatId)return;
   var c=S.chatMeta||S.chats.find(function(x){return x.id===S.chatId})||{};
   var list=allOrders().filter(function(o){return o.providerUid===c.providerUid&&o.buyerUid===c.buyerUid&&isActive(o)});
-  el.innerHTML=list.map(function(o){return '<div class="oc click offr" data-oview="'+esc(o.id)+'" role="button" tabindex="0"><div class="och"><b>'+(o.custom?'Custom offer':esc(o.pkgName))+' · '+naira(o.price)+'</b>'+ordPill(o,S.user.uid)+'</div><div class="meta">'+esc(o.serviceTitle)+(o.days?' · '+o.days+(o.days==1?' day':' days'):'')+'</div>'+(needsMe(o)?'<div class="turn">Your turn '+svg(IC.chev,14)+'</div>':'')+'</div>'}).join('');
+  el.innerHTML=list.map(function(o){return '<div class="oc click offr" data-oview="'+esc(o.id)+'" role="button" tabindex="0"><div class="och"><b>📦 '+(o.custom?'Custom offer':esc(o.pkgName))+' · '+naira(o.price)+'</b>'+ordPill(o,S.user.uid)+'</div><div class="meta">'+esc(o.serviceTitle)+(o.days?' · '+o.days+(o.days==1?' day':' days'):'')+'</div>'+(needsMe(o)?'<div class="turn">Your turn '+svg(IC.chev,14)+'</div>':'')+'</div>'}).join('');
 }
 function subMsgs(){
   if(unsubMsgs){unsubMsgs();unsubMsgs=null}
   var id=S.chatId;if(!id||!db)return;
-  unsubMsgs=onSnapshot(query(collection(db,'chats',id,'messages'),orderBy('at')),function(s){S.msgs=s.docs.map(function(d){return d.data({serverTimestamps:'estimate'})});markSeen(id);renderMsgs()},function(){toast('Could not load messages.')});
+  msgsReady=false;S._firstMsgs=true;window._chatScrolled=false;
+  unsubMsgs=onSnapshot(query(collection(db,'chats',id,'messages'),orderBy('at','desc'),limit(150)),function(s){S.msgs=s.docs.map(function(d){return d.data({serverTimestamps:'estimate'})}).reverse();markSeen(id);renderMsgs()},function(){toast('Could not load messages.')});
 }
 function showChat(id){
   S.chatId=id;S.msgs=[];S.chatMeta=S.chats.find(function(x){return x.id===id})||S.chatMeta;
-  markSeen(id);go('chat');
+  prevChat='';prevN=0;markSeen(id);go('chat');
 }
 async function openChat(pid,title,pname){
   if(!S.user){S.tab='in';go('auth');return}
@@ -960,14 +1049,19 @@ async function openChat(pid,title,pname){
   try{await setDoc(doc(db,'chats',id),meta,{merge:true})}catch(e){toast('Could not open the chat. Try again.');return}
   S.chatMeta=Object.assign({id:id},meta);showChat(id);
 }
-async function sendMsg(){
-  var inp=document.getElementById('m_in');if(!inp||!S.user||!S.chatId)return;
-  var txt=inp.value.trim().slice(0,1000);if(!txt)return;inp.value='';
+async function sendMsg(img){
+  var inp=document.getElementById('m_in');if(!S.user||!S.chatId)return;
+  var txt=img?'📷 Photo':(inp?inp.value.trim().slice(0,1000):'');if(!txt)return;
+  if(!img&&inp)inp.value='';
+  var em=document.getElementById('emo');if(em)em.hidden=true;
+  var sb=document.getElementById('sendBtn');if(sb){sb.classList.remove('fly');void sb.offsetWidth;sb.classList.add('fly')}
   try{
-    await addDoc(collection(db,'chats',S.chatId,'messages'),{from:S.user.uid,text:txt,at:serverTimestamp()});
+    var data={from:S.user.uid,text:txt,at:serverTimestamp()};if(img)data.img=img;
+    await addDoc(collection(db,'chats',S.chatId,'messages'),data);
     await updateDoc(doc(db,'chats',S.chatId),{lastText:txt.slice(0,80),lastFrom:S.user.uid,updatedAt:serverTimestamp()});
-  }catch(e){inp.value=txt;toast('Message not sent. Check your connection.')}
+  }catch(e){if(!img&&inp)inp.value=txt;toast('Message not sent. Check your connection.')}
 }
+function openZoom(src){sheet('<img class="zoomimg" src="'+esc(src)+'" alt="Photo"><button class="btn ghost" type="button" id="zClose">Close</button>',function(e){if(e.target.closest('#zClose'))closeSheet()})}
 
 /* ---------- custom offer (seller to customer, from a chat) ---------- */
 function openOffer(){
@@ -987,7 +1081,7 @@ function openOffer(){
     var g=gigs[gi];b.disabled=true;
     try{
       await addDoc(collection(db,'orders'),{serviceId:g.id,providerUid:S.user.uid,buyerUid:c.buyerUid,participants:[S.user.uid,c.buyerUid],providerName:g.name,buyerName:c.buyerName||'Customer',serviceTitle:g.title,pkgName:'Custom offer',price:price,days:Math.min(365,n('of_days')),revLimit:Math.min(5,n('of_rev')),revisions:0,note:desc.slice(0,500),status:'offered',custom:true,commissionPct:commissionPct(),createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
-      closeSheet();toast('Offer sent.');
+      closeSheet();toast('Offer sent. 💰');
     }catch(x){er.textContent='Could not send the offer. Check your connection and try again.';b.disabled=false}
   });
 }
@@ -999,7 +1093,7 @@ function reqCard(r){
 }
 function requestsView(){
   var list=S.reqs.slice().sort(function(a,b){return ms(b.createdAt)-ms(a.createdAt)});
-  return '<h2 class="ptitle">Jobs board</h2><p class="note">People across Nigeria post what they need. Sellers reply with an offer.</p><div class="actions"><button class="btn pop" type="button" data-go="newreq">Post a request</button></div>'+(list.map(reqCard).join('')||'<div class="empty">No requests yet. Post what you need and sellers will reply.</div>');
+  return '<h2 class="ptitle">Jobs board</h2><p class="note">People across Nigeria post what they need. Sellers reply with an offer.</p><div class="actions"><button class="btn pop" type="button" data-go="newreq">Post a request</button></div>'+(list.map(reqCard).join('')||emptyBox('📣','No requests yet','Post what you need and sellers will reply with offers.',''));
 }
 function newReqView(){
   var opts=CATS.map(function(x){return '<option>'+esc(x)+'</option>'}).join('');
@@ -1064,7 +1158,7 @@ function openSheet(sel){
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
 app.addEventListener('mousedown',function(e){if(e.target.tagName==='SELECT')e.preventDefault()});
 app.addEventListener('click',function(e){if(e.target.tagName==='SELECT'){e.preventDefault();openSheet(e.target)}});
-app.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('#sendBtn'))e.preventDefault()});
+app.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('#sendBtn,#emoBtn,[data-emo],[data-qr]'))e.preventDefault()});
 var TYPE_SEL='input:not([type=file]):not([type=checkbox]):not([type=radio]),textarea';
 app.addEventListener('focusin',function(e){if(e.target.matches&&e.target.matches(TYPE_SEL))document.body.classList.add('typing')});
 app.addEventListener('focusout',function(){setTimeout(function(){var a=document.activeElement;if(!a||!a.matches||!a.matches(TYPE_SEL))document.body.classList.remove('typing')},80)});
@@ -1082,6 +1176,7 @@ app.addEventListener('change',function(e){
   if(id==='f_state'){S.state=e.target.value;renderGrid()}
   if(id==='f_sort'){S.sort=e.target.value;renderGrid()}
   if(id==='g_file'){addGigPhotos(e.target.files);e.target.value=''}
+  if(id==='m_file'){var mf=e.target.files&&e.target.files[0];e.target.value='';if(!mf)return;toast('Sending photo...');resize(mf,640,45000).then(function(d){sendMsg(d)}).catch(function(){toast('Could not read that photo.')});return}
   if(id==='pe_photo'){var f=e.target.files&&e.target.files[0];if(!f)return;resize(f,200,25000).then(function(d){S.ph=d;var p=document.getElementById('pe_prev');if(p)p.innerHTML='<img src="'+d+'" alt="Your photo">';toast('Photo ready')}).catch(function(){toast('Could not read that photo.')})}
 });
 function startGig(){
@@ -1091,9 +1186,12 @@ function startGig(){
 }
 app.addEventListener('click',async function(e){
   var t=e.target.closest('button,a');
-  if(!t){var c=e.target.closest('[data-svc],[data-oview]');if(c){if(c.dataset.oview){S.oid=c.dataset.oview;go('order')}else openService(c.dataset.svc)}return}
+  if(!t){var zi=e.target.closest('[data-zoom]');if(zi){openZoom(zi.src);return}var c=e.target.closest('[data-svc],[data-oview]');if(c){if(c.dataset.oview){S.oid=c.dataset.oview;go('order')}else openService(c.dataset.svc)}return}
   var d=t.dataset,id=t.id;
   if(d.fav){toggleFav(d.fav);return}
+  if(d.qr){var qi=document.getElementById('m_in');if(qi){qi.value=d.qr;sendMsg()}return}
+  if(d.emo){var ei=document.getElementById('m_in');if(ei&&ei.value.length<990){ei.value+=d.emo;ei.focus()}return}
+  if(id==='emoBtn'){var et=document.getElementById('emo');if(et)et.hidden=!et.hidden;return}
   if(d.seller){openSeller(d.seller);return}
   if(d.svc){openService(d.svc);return}
   if(d.a){
