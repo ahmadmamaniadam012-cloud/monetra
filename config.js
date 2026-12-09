@@ -11,6 +11,6 @@ export const CONFIG = {
   // The address of your payment server (set this after you deploy it). Leave empty to keep payments off:
   payApi: "",
   // Links used by Invite friends. Change these if your GitHub name changes:
-  inviteApk: "https://github.com/ahmadmamaniadam012-cloud/monetra/releases/latest",
-  inviteWeb: "https://ahmadmamaniadam012-cloud.github.io/monetra/"
+  inviteApk: "https://github.com/monetra-ng/monetra/releases/latest",
+  inviteWeb: "https://monetra-ng.github.io/monetra/"
 };
